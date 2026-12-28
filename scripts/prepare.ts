@@ -158,7 +158,20 @@ async function twigAtlas(source: string, key: string, material: string, group: s
     const tint = mean.map((v) => Math.min(1.3, v / n / 0.7));
     shoot(canvas, box, grow.leaves, rng, { ...grow, tint, stem: tint.map((v) => v * 0.36), inside: (x, y) => soft[Math.min(base.height - 1, Math.floor(box[1] + y * (box[3] - box[1]))) * base.width + Math.min(base.width - 1, Math.floor(box[0] + x * (box[2] - box[0])))] > 0.1 });
   }
+  even(canvas.colour, Object.keys(cells).map((name) => { const [column, row] = name.split(",").map(Number); return [column * w, row * h, (column + 1) * w, (row + 1) * h]; }));
   await finish(material, group, { colour: canvas.colour, normal: canvas.normal, rough: roughOf(canvas), cutout: true, scale });
+}
+/** Bring each cell to the same mean, so that no leaf burns out to white, and keep the hue of its own scan small. The kit's vertex colours do the rest. */
+function even(image: Pixels, boxes: number[][], target = 0.6) {
+  for (const [x0, y0, x1, y1] of boxes) {
+    const mean = [0, 0, 0]; let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * image.width + x) * 4; if (image.data[i + 3] > 0.5) { n++; for (let k = 0; k < 3; k++) mean[k] += image.data[i + k]; } }
+    if (!n) continue;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * image.width + x) * 4, own = [0, 1, 2].map((k) => image.data[i + k] / Math.max(0.05, mean[k] / n)), light = (own[0] + own[1] + own[2]) / 3;
+      for (let k = 0; k < 3; k++) { const v = light * 0.55 + own[k] * 0.45; image.data[i + k] = Math.min(1, target * (v > 1 ? 1 + (v - 1) * 0.8 : v)); }
+    }
+  }
 }
 /** Replace the cells of a bark atlas with scans, keep each cell's colour and any moss, and wrap the gutters. */
 async function barkAtlas(source: string, key: string, material: string, group: string, columns: number, rows: number, cells: Record<string, { scan: string; repeat?: number; relief?: number; keep?: number; moss?: boolean }>, larger = 2) {
@@ -211,14 +224,14 @@ if (preview) process.exit(0);
 await tile("vegetation-ground", "ground", "Ground037");
 await tile("vegetation-soil", "ground", "Ground068");
 await tile("vegetation-path", "ground", "PavingStones138");
-const G = "greyhaven-trees", trees = { oak: { leaves: N.oak, size: 0.2, count: 74, twigs: 9 }, beech: { leaves: N.round, size: 0.17, count: 92, twigs: 9 }, birch: { leaves: N.toothed, size: 0.135, count: 104, twigs: 10 }, alder: { leaves: N.broad, size: 0.165, count: 88, twigs: 9 } };
+const G = "greyhaven-trees", trees = { oak: { leaves: N.oak, size: 0.108, count: 250, twigs: 17 }, beech: { leaves: N.round, size: 0.092, count: 310, twigs: 18 }, birch: { leaves: N.toothed, size: 0.074, count: 330, twigs: 18 }, alder: { leaves: N.broad, size: 0.09, count: 300, twigs: 17 } };
 await twigAtlas(G, `${G}.kit.oak`, "Greyhaven_Trees_Leaves", "trees", 4, 2, { "0,1": trees.oak, "1,1": trees.oak, "2,1": trees.beech, "3,1": trees.beech, "0,0": trees.birch, "1,0": trees.birch, "2,0": trees.alder, "3,0": trees.alder }, 0.9);
 await barkAtlas(G, `${G}.kit.oak`, "Greyhaven_Trees_Bark", "trees", 2, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark010", relief: 0.8 }, "0,0": { scan: "Bark010", relief: 0.7, keep: 0.75 } });
-await twigAtlas("village-garden", "village-garden.kit.apple", "Village_Garden_Leaves", "trees", 4, 2, { "0,1": { ...trees.beech, size: 0.18 }, "1,1": { ...trees.beech, size: 0.18 }, "2,1": { leaves: N.glossy, size: 0.18, count: 84, twigs: 9 }, "3,1": { leaves: N.glossy, size: 0.18, count: 84, twigs: 9 }, "0,0": trees.birch, "1,0": trees.birch }, 0.9);
+await twigAtlas("village-garden", "village-garden.kit.apple", "Village_Garden_Leaves", "trees", 4, 2, { "0,1": { ...trees.beech, size: 0.1 }, "1,1": { ...trees.beech, size: 0.1 }, "2,1": { leaves: N.glossy, size: 0.1, count: 270, twigs: 17 }, "3,1": { leaves: N.glossy, size: 0.1, count: 270, twigs: 17 }, "0,0": trees.birch, "1,0": trees.birch }, 0.9);
 await barkAtlas("village-garden", "village-garden.kit.apple", "Village_Garden_Bark", "trees", 2, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark007", relief: 0.9 }, "0,0": { scan: "Bark010", relief: 0.7, keep: 0.75 } });
-await twigAtlas("greyhaven-old-growth", "greyhaven-old-growth.kit.ancient-oak", "Greyhaven_Old_Growth_Foliage", "old-growth", 4, 4, { "0,3": { ...trees.oak, size: 0.25, count: 52, twigs: 8 }, "1,3": { ...trees.oak, size: 0.25, count: 52, twigs: 8 }, "2,3": { ...trees.beech, size: 0.21, count: 64, twigs: 8 }, "3,3": { ...trees.beech, size: 0.21, count: 64, twigs: 8 } }, 0.9);
+await twigAtlas("greyhaven-old-growth", "greyhaven-old-growth.kit.ancient-oak", "Greyhaven_Old_Growth_Foliage", "old-growth", 4, 4, { "0,3": { ...trees.oak, size: 0.115, count: 230, twigs: 16 }, "1,3": { ...trees.oak, size: 0.115, count: 230, twigs: 16 }, "2,3": { ...trees.beech, size: 0.1, count: 270, twigs: 16 }, "3,3": { ...trees.beech, size: 0.1, count: 270, twigs: 16 } }, 0.9);
 await barkAtlas("greyhaven-old-growth", "greyhaven-old-growth.kit.ancient-oak", "Greyhaven_Old_Growth_Bark", "old-growth", 4, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark010", moss: true }, "2,1": { scan: "Bark014" }, "3,1": { scan: "Bark002", moss: true }, "0,0": { scan: "Bark002", moss: true }, "1,0": { scan: "Rock064", repeat: 0.5, moss: true } }, 1.5);
-const bush = "woodland-bushes", hedge = { bramble: { leaves: N.toothed, size: 0.36, count: 26, twigs: 6 }, hawthorn: { leaves: N.oak, size: 0.27, count: 40, twigs: 7 }, elder: { leaves: N.lance, size: 0.36, count: 30, twigs: 6 }, hazel: { leaves: N.broad, size: 0.36, count: 24, twigs: 6 } };
+const bush = "woodland-bushes", hedge = { bramble: { leaves: N.toothed, size: 0.17, count: 100, twigs: 12 }, hawthorn: { leaves: N.oak, size: 0.125, count: 170, twigs: 14 }, elder: { leaves: N.lance, size: 0.17, count: 110, twigs: 13 }, hazel: { leaves: N.broad, size: 0.17, count: 105, twigs: 12 } };
 await twigAtlas(bush, `${bush}.kit.hazel-1`, "Leaves_Bush_Woodland", "bushes", 4, 4, { "0,2": hedge.bramble, "1,2": hedge.bramble, "2,2": hedge.hawthorn, "3,2": hedge.hawthorn, "0,3": hedge.hazel, "1,3": hedge.hazel, "2,1": hedge.elder, "3,1": hedge.elder }, 0.9);
 await derived("greyhaven-pines", "greyhaven-pines.kit.spruce", "Greyhaven_Pines_Needles", "pines", { cutout: true, scale: 0.8 });
 await derived("greyhaven-pines", "greyhaven-pines.kit.spruce", "Greyhaven_Pines_Bark", "pines", { cutout: false });

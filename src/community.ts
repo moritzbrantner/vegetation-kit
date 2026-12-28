@@ -9,7 +9,7 @@ const rows: Row[] = [
   { title: "Birch", from: /greyhaven-trees\.kit\.birch/, layer: "tree", radius: 2, density: 0.8, scale: [0.6, 0.85], slope: gentle, light: [0.3, 0.6, 2, 3], moisture: [0.05, 0.12, 0.4, 0.55], patch: 9, shade: 1.3, lean: 0 },
   { title: "Alder", from: /greyhaven-trees\.kit\.alder/, layer: "tree", radius: 2, density: 1.6, scale: [0.55, 0.8], slope: gentle, light: any, moisture: [0.55, 0.68, 0.9, 1.05], shade: 1.4, lean: 0.05 },
   { title: "Hazel", from: /woodland-bushes\.kit\.hazel/, layer: "shrub", radius: 1.1, density: 1.6, scale: [0.8, 1.15], slope: gentle, light: [0.1, 0.3, 0.8, 1.2], moisture: [0.2, 0.3, 0.6, 0.75], near: { tree: 0.9 } },
-  { title: "Hawthorn", from: /woodland-bushes\.kit\.hawthorn/, layer: "shrub", radius: 1.2, density: 1.4, scale: [0.75, 1.05], slope: steep, light: [0.35, 0.6, 2, 3], moisture: [0.02, 0.1, 0.4, 0.55] },
+  { title: "Hawthorn", from: /woodland-bushes\.kit\.hawthorn/, layer: "shrub", radius: 1.2, density: 0.7, scale: [0.55, 1.15], slope: steep, light: [0.35, 0.6, 2, 3], moisture: [0.02, 0.1, 0.4, 0.55] },
   { title: "Holly", from: /woodland-bushes\.kit\.holly/, layer: "shrub", radius: 0.9, density: 1.2, scale: [0.6, 1], slope: gentle, light: [-1, 0, 0.55, 0.75], moisture: [0.15, 0.25, 0.6, 0.75], near: { tree: 1.1 } },
   { title: "Juniper", from: /woodland-bushes\.kit\.juniper/, layer: "shrub", radius: 0.7, density: 1.2, scale: [0.6, 1.05], slope: steep, light: [0.5, 0.75, 2, 3], moisture: [-1, 0, 0.26, 0.38] },
   { title: "Bramble", from: /woodland-bushes\.kit\.bramble/, layer: "shrub", radius: 0.8, density: 2.2, scale: [0.6, 1], slope: steep, light: [0.2, 0.4, 0.9, 1.3], moisture: [0.15, 0.3, 0.6, 0.75], patch: 6 },

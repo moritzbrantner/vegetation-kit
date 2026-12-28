@@ -1,7 +1,7 @@
 import { type BuildContext, defineKit, type MadePiece, measure, type Piece } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import { sources } from "./kit.sources.ts";
-import { type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, type Style, STYLES, treeWind, valley, windData, windWeights } from "./src/index.ts";
+import { type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, type Style, STYLES, sward, treeWind, valley, windData, windWeights } from "./src/index.ts";
 
 const groups = ["climbers", "trees", "old-growth", "bushes", "pines", "ground", "stone", "scans"], styles = Object.keys(STYLES) as Style[];
 /** The source a piece comes from, by its key. */
@@ -130,6 +130,12 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
       model: dress(near, { style, season, finishes, key: from }), ...(farther && style !== "storybook" ? { levels: [{ model: dress(farther, { style, season, finishes, key: from }), distance: small ? 12 : 30 }] } : {}),
       collision: small || height < 3 ? "none" : { boxes: [{ min: [-0.3, 0, -0.3], max: [0.3, 2.6, 0.3], id: "trunk" }] }, data: { wind: windData(wind), style, season },
     };
+  }
+
+  // ---- Grass to lay side by side ----
+  for (const [style, season] of [["natural", "summer"], ["natural", "spring"], ["natural", "autumn"], ["natural", "winter"], ["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] as [Style, Season][]) for (const n of style === "natural" && season === "summer" ? [1, 2, 3] : [1]) {
+    const patch = (blades: number, joints?: number, breadth?: number) => new THREE.Group().add(sward({ seed: n, style, season, blades, joints, breadth }));
+    yield { separate: true, key: `cover.sward-${n}.${style}-${season}`, title: `Grass, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Grass by the metre", tags: [style, season, "grass"], license: "MIT", credit: "Moritz Brantner", collision: "none", model: patch(270), levels: [{ model: patch(110, 2, 2), distance: 8 }, { model: patch(45, 1, 3.6), distance: 20 }], data: { wind: windData(grassWind(0.3)), style, season, fits: "a square of 1.3 m, laid 0.9 m apart and turned at random" } };
   }
 
   // ---- One planted place as data ----

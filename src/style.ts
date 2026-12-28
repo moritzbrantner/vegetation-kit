@@ -5,6 +5,7 @@ import { random, type Random } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import type { Climber } from "./climber.ts";
 import { BARK_LEVEL, blade, climberMesh, type ClimberMeshOptions, LEAF_LEVEL, leafColour, mix, rgb, Sheet } from "./climber-mesh.ts";
+import { cloud } from "./coat.ts";
 import { type Season, SEASONS } from "./season.ts";
 import { islands } from "./wind.ts";
 
@@ -113,17 +114,42 @@ function grade(c: RGB, style: Style, chance: number): RGB {
 export type DressOptions = { style: Style; season: Season; finishes: Finishes; seed?: number | string; evergreen?: boolean; /** Key or name that tells the species, for its autumn colours. */ key?: string };
 const paint = (values: number[], size: number) => (values.every((v) => v <= 1) && size === 4 ? new THREE.BufferAttribute(Uint8Array.from(values, (v) => Math.round(Math.max(0, v) * 255)), 4, true) : new THREE.Float32BufferAttribute(size === 4 ? values.filter((_, i) => i % 4 < 3) : values, 3));
 
+/** Files may pack several attributes into one array or into small integers. Work needs plain ones. */
+function plain(geometry: THREE.BufferGeometry) {
+  const out = new THREE.BufferGeometry();
+  for (const [name, from] of Object.entries(geometry.attributes)) {
+    const real = name === "position" || name === "normal" || name === "tangent" || name.startsWith("uv"), packed = (from as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute, size = from.itemSize;
+    if (!packed && !(real && !(from.array instanceof Float32Array))) { out.setAttribute(name, from.clone()); continue; }
+    const array = real ? new Float32Array(from.count * size) : new (from.array.constructor as Float32ArrayConstructor)(from.count * size), to = new THREE.BufferAttribute(array, size, !real && from.normalized);
+    for (let i = 0; i < from.count; i++) for (let k = 0; k < size; k++) to.setComponent(i, k, from.getComponent(i, k));
+    out.setAttribute(name, to);
+  }
+  if (geometry.index) out.setIndex(geometry.index.clone());
+  return out;
+}
+/** Shipped bushes are round. Swell and dent the whole mass, so that no two sides are alike. */
+function lump(geometry: THREE.BufferGeometry, middle: THREE.Vector3, seed: string, cards: boolean) {
+  const { position } = geometry.attributes, rng = random(`${seed}/lump`), shift = rng.range(0, 90), p = new THREE.Vector3(), d = new THREE.Vector3(), swell = (at: THREE.Vector3) => { d.copy(at).sub(middle).normalize(); return 0.66 + 0.62 * cloud(d.x * 1.5 + shift, d.y * 1.5, d.z * 1.5, 5) + 0.16 * (cloud(d.x * 4 + shift, d.y * 4, d.z * 4, 9) - 0.5); };
+  if (!cards) { for (let i = 0; i < position.count; i++) { p.fromBufferAttribute(position, i); const k = swell(p) * 0.9; p.sub(middle).multiplyScalar(k).add(middle); position.setXYZ(i, p.x, p.y, p.z); } geometry.computeVertexNormals(); return; }
+  const own = islands(geometry), sum = new Map<number, THREE.Vector4>();
+  for (let i = 0; i < position.count; i++) { const s = sum.get(own[i]) ?? new THREE.Vector4(); s.x += position.getX(i); s.y += position.getY(i); s.z += position.getZ(i); s.w++; sum.set(own[i], s); }
+  const move = new Map([...sum].map(([id, s]) => { const c = new THREE.Vector3(s.x, s.y, s.z).divideScalar(s.w), k = swell(c) * rng.range(0.94, 1.14); return [id, c.clone().sub(middle).multiplyScalar(k - 1)]; }));
+  for (let i = 0; i < position.count; i++) { const m = move.get(own[i])!; position.setXYZ(i, position.getX(i) + m.x, Math.max(position.getY(i) + m.y, Math.min(0, position.getY(i))), position.getZ(i) + m.z); }
+}
+
 /** A dressed copy. The original stays as it is. */
 export function dress(object: THREE.Object3D, options: DressOptions): THREE.Group {
   const { style, season, finishes, seed = 1 } = options, key = options.key ?? object.name, evergreen = options.evergreen ?? evergreens.test(key), palette = AUTUMN.find(([pattern]) => pattern.test(key))?.[1], result = new THREE.Group();
   result.name = object.name;
   object.updateMatrixWorld(true);
   const inverse = object.matrixWorld.clone().invert(), crown: { cards: Card[]; geometry: THREE.BufferGeometry; name: string }[] = [];
+  const shrub = /woodland-bushes/.test(key) ? new THREE.Box3().setFromObject(object).applyMatrix4(inverse) : undefined;
   object.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const source = mesh.material as THREE.MeshStandardMaterial, kind = kindOf(source.name), geometry = mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
+    const source = mesh.material as THREE.MeshStandardMaterial, kind = kindOf(source.name), geometry = plain(mesh.geometry).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
     if (kind === "crown" || kind === "herb") {
+      if (shrub) lump(geometry, shrub.getCenter(new THREE.Vector3()), `${key}/${seed}`, !/^Leaves_Core/.test(source.name));
       if (/^Leaves_Core/.test(source.name)) { // The dark filling inside a bush.
         if (!evergreen && season === "winter") return;
         const core = new THREE.Mesh(geometry, source.clone()); core.name = mesh.name;
@@ -159,8 +185,10 @@ function foliage(geometry: THREE.BufferGeometry, list: Card[], kind: Kind, sourc
     for (const i of card.vertices) {
       v.fromBufferAttribute(position, i);
       if (kind === "crown" && grown !== 1) { v.sub(card.centre).multiplyScalar(grown).add(card.centre); position.setXYZ(i, v.x, v.y, v.z); }
-      // Painted crowns are lit as one round mass.
-      if (style !== "natural" && kind === "crown" && normal) { out.copy(card.centre).sub(middle).normalize(); v.fromBufferAttribute(normal, i).lerp(out, style === "painterly" ? 0.7 : 0.4).normalize(); normal.setXYZ(i, v.x, v.y, v.z); }
+      // Crowns are lit as one round mass, painted ones most of all.
+      if (kind === "crown" && normal) { out.copy(card.centre).sub(middle).normalize(); v.fromBufferAttribute(normal, i); if (v.dot(out) < 0) v.negate(); v.lerp(out, style === "painterly" ? 0.7 : 0.5).normalize(); normal.setXYZ(i, v.x, v.y, v.z); }
+      // Blades that stand upright still take their light from the sky, as the ground around them does.
+      if (kind === "herb" && normal) { v.fromBufferAttribute(normal, i); if (v.y < 0) v.negate(); v.lerp(out.set(0, 1, 0), 0.68).normalize(); normal.setXYZ(i, v.x, v.y, v.z); }
       colour.splice(i * 4, 3, factor[0], factor[1], factor[2]);
     }
   }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { cell, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, thickness, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
+import { carpet, cell, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, sward, thickness, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
 
 const wall = () => new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 0.4).translate(0, 1, 0)), host = new Host(wall());
 const climbers = new Map<string, Climber>();
@@ -161,4 +161,39 @@ test("the same seed plants the same place, and a kept-out way stays free", () =>
 });
 test("the community finds its pieces by key and leaves out what is missing", () => {
   expect(community(["scan.fern-1", "scan.fern-2"]).map((m) => m.title)).toEqual(["Ferns"]);
+});
+
+test("grass is the same for the same seed, stands on the ground, and thins out in winter", () => {
+  const a = sward({ seed: 4 }), b = sward({ seed: 4 }), other = sward({ seed: 5 }), { position, normal, _wind } = a.geometry.attributes;
+  expect([...position.array]).toEqual([...b.geometry.attributes.position.array]);
+  expect([...position.array]).not.toEqual([...other.geometry.attributes.position.array]);
+  let low = Infinity, high = 0;
+  for (let i = 0; i < position.count; i++) {
+    low = Math.min(low, position.getY(i)); high = Math.max(high, position.getY(i));
+    if (position.getY(i) === 0) expect(_wind.getX(i) + _wind.getY(i)).toBe(0);
+    expect(normal.getY(i)).toBeGreaterThan(0.5);
+  }
+  expect(low).toBe(0); expect(high).toBeLessThan(0.31); expect(high).toBeGreaterThan(0.15);
+  expect(triangles(sward({ seed: 4, season: "winter" }))).toBeLessThan(triangles(a) * 0.6);
+  expect(triangles(sward({ seed: 4, blades: 60, joints: 2 }))).toBeLessThan(triangles(a) * 0.2);
+});
+test("a carpet follows the slope and leaves out what the place forbids", () => {
+  const land = ground(12, (x) => x * 0.3, { segments: 24 }), laid = carpet(new Host(land.mesh), [sward({ blades: 20 })], { seed: 2, area: [-5, -5, 5, 5], lush: (x) => (x > 0 ? 1 : 0) }), many = laid.children[0] as THREE.InstancedMesh, m = new THREE.Matrix4(), p = new THREE.Vector3(), up = new THREE.Vector3();
+  expect(many.count).toBeGreaterThan(30);
+  for (let i = 0; i < many.count; i++) {
+    many.getMatrixAt(i, m); p.setFromMatrixPosition(m); up.setFromMatrixColumn(m, 1).normalize();
+    expect(p.x).toBeGreaterThan(0); expect(Math.abs(p.y - p.x * 0.3)).toBeLessThan(0.02); expect(up.x).toBeCloseTo(-0.287, 2);
+  }
+});
+test("dressing reads packed and interleaved files as well as plain ones", () => {
+  const box = new THREE.BoxGeometry(1, 1, 1), { position, normal } = box.attributes, rows = new Int16Array(position.count * 8);
+  for (let i = 0; i < position.count; i++) { rows.set([position.getX(i), position.getY(i), position.getZ(i), 0].map((v) => v * 32767), i * 8); rows.set([normal.getX(i), normal.getY(i), normal.getZ(i), 0].map((v) => v * 32767), i * 8 + 4); }
+  const packed = new THREE.InterleavedBuffer(rows, 8), geometry = new THREE.BufferGeometry().setIndex(box.index);
+  geometry.setAttribute("position", new THREE.InterleavedBufferAttribute(packed, 3, 0, true) as unknown as THREE.BufferAttribute); geometry.setAttribute("normal", new THREE.InterleavedBufferAttribute(packed, 3, 4, true) as unknown as THREE.BufferAttribute);
+  const stone = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: "stone" })), big = new THREE.Group().add(stone);
+  stone.scale.setScalar(4);
+  for (const style of ["natural", "storybook", "ink"] as const) {
+    const bounds = new THREE.Box3().setFromObject(dress(big, { style, season: "winter", finishes: new Finishes() }));
+    expect(bounds.max.x).toBeGreaterThan(1.99); expect(bounds.max.x).toBeLessThan(2.05);
+  }
 });

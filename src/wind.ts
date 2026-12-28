@@ -162,7 +162,10 @@ export function translucent(fragment: string, amount: number) {
   if (at < 0) throw new Error("three.js changed its direct light, so leaves cannot glow");
   const lit = `${chunk.slice(0, at + direct.length)}
     reflectedLight.directDiffuse += ${amount.toFixed(3)} * saturate( .25 - dot( geometryNormal, directLight.direction ) ) * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 1.25, 1.2, .62 ) );${chunk.slice(at + direct.length)}`;
-  return fragment.replace("#include <lights_physical_pars_fragment>", lit);
+  // Leaves carry the normal of the mass they belong to, which is right for both of their sides.
+  const facing = "float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;", begin = THREE.ShaderChunk.normal_fragment_begin;
+  if (!begin.includes(facing)) throw new Error("three.js changed how it turns normals, so leaves would be black from behind");
+  return fragment.replace("#include <lights_physical_pars_fragment>", lit).replace("#include <normal_fragment_begin>", begin.replace(facing, "float faceDirection = 1.0;"));
 }
 
 /** Label every vertex with the connected piece of mesh it belongs to, joining vertices at the same place. */
