@@ -22,9 +22,9 @@ export function sward(options: SwardOptions = {}): THREE.Mesh {
     const long = height * tuft.tall * rng.range(0.45, 1) * (now.fresh ? 0.82 : 1) * (season === "winter" ? 0.7 : 1), wide = rng.range(0.0065, 0.0115) * bold * (options.breadth ?? 1), lean = rng.range(0.12, 0.75) + (season === "winter" ? 0.45 : 0), aim = turn + rng.range(-0.9, 0.9), dx = Math.cos(aim), dz = Math.sin(aim), sx = -dz, sz = dx;
     const dry = Math.min(1, now.turn * 0.55 + (season === "winter" ? 0.4 : 0) + (tuft.dry > 0.86 ? 0.55 : 0) + (rng() < 0.06 ? 0.7 : 0)), live = now.fresh ? fresh[Math.floor(tuft.hue * 3)] : greens[Math.floor(tuft.hue * 5)];
     let c = scale(mix(live, straw[Math.floor(rng() * 3)], dry), rng.range(0.82, 1.18));
-    if (style === "painterly") c = scale(mix(c, rng() < 0.5 ? [0.3, 0.34, 0.06] : [0.05, 0.16, 0.13], 0.3), 1.12);
+    if (style === "painterly") c = scale(mix(c, rng() < 0.55 ? [0.42, 0.44, 0.04] : rng() < 0.5 ? [0.04, 0.2, 0.24] : [0.12, 0.3, 0.05], 0.55), 1.15);
     if (style === "storybook") c = scale(mix(c, [0.13, 0.36, 0.06], dry > 0.5 ? 0 : 0.35), 1.1);
-    if (style === "ink") { const grey = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1; c = rng() < 0.3 ? [0.05, 0.045, 0.04] : mix([0.8, 0.76, 0.66], scale(c, 1 / Math.max(grey, 0.02)), 0.16); }
+    if (style === "ink") { const grey = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1; c = rng() < 0.55 ? [0.05, 0.045, 0.04] : mix([0.8, 0.76, 0.66], scale(c, 1 / Math.max(grey, 0.02)), 0.16); }
     const first = position.length / 3, flat = style === "storybook" ? 0.55 : 0.82, tone = style === "storybook" ? (rng() < 0.5 ? 0.78 : 1.12) : 1;
     for (let r = 0; r <= rows; r++) {
       const t = r / rows, bend = lean * t * t, y = long * t * (1 - 0.32 * bend), away = long * bend * 0.8, w = r === rows ? 0 : wide * (1 - t * 0.55), dark = style === "ink" ? 1 : 0.42 + 0.58 * Math.min(1, t * 1.6);

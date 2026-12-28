@@ -1,28 +1,6 @@
-// Light levels for the distance that keep the shape: fewer blades for herbs, no twigs for trees.
-import { random } from "@moritzbrantner/asset-kit-core";
+// Trees for the distance: wood without its finest twigs.
 import * as THREE from "three";
 import { compact, kindOf, unpack } from "./style.ts";
-import { islands } from "./wind.ts";
-
-/** A light level of a plant made of many blades or leaves: some of them, each a little larger. Stalks stay. */
-export function thin<T extends THREE.Object3D>(object: T, share: number, seed = 1): T {
-  const made = object.clone(true) as T, rng = random(`${seed}/thin`);
-  made.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const geometry = unpack(mesh.geometry), { position } = geometry.attributes, own = islands(geometry), corner = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: position.count }, (_, i) => i);
-    const centre = new Map<number, THREE.Vector4>(), size = new Map<number, number>();
-    for (let i = 0; i < position.count; i++) { const c = centre.get(own[i]) ?? new THREE.Vector4(); c.x += position.getX(i); c.y += position.getY(i); c.z += position.getZ(i); c.w++; centre.set(own[i], c); }
-    for (let k = 0; k < corner.length; k += 3) size.set(own[corner[k]], (size.get(own[corner[k]]) ?? 0) + 1);
-    const usual = [...size.values()].sort((a, b) => a - b)[size.size >> 1], keep = new Set([...size].filter(([, n]) => rng() < share || n > usual * 4).map(([id]) => id)), grow = Math.min(1.7, share ** -0.4);
-    if (!keep.size) keep.add([...size.keys()][0]);
-    const index = corner.filter((_, k) => keep.has(own[corner[k - (k % 3)]]));
-    for (let i = 0; i < position.count; i++) if (keep.has(own[i]) && size.get(own[i])! <= usual * 4) { const c = centre.get(own[i])!; position.setXYZ(i, c.x / c.w + (position.getX(i) - c.x / c.w) * grow, position.getY(i), c.z / c.w + (position.getZ(i) - c.z / c.w) * grow); }
-    geometry.setIndex(index);
-    mesh.geometry = compact(geometry);
-  });
-  return made;
-}
 
 /**
  * A tree without its finest twigs, which the leaves hide from afar. Reducing the whole mesh instead pulls thin branches

@@ -1,7 +1,7 @@
 // What the scenes have in common: loading, dressing, one breeze.
 import type { Control, Stage, Values } from "@moritzbrantner/asset-kit-core/stage";
 import * as THREE from "three";
-import { boughs, Breeze, carpet, type Climber, climberWind, dress, type DressOptions, dressClimber, findRoots, Finishes, type FoliageWind, grassWind, ground, grow, Host, instances, type Plant, loadFinishes, type Placed, type Planted, SPECIES, type Season, SEASONS, type Style, STYLES, sward, treeWind, windWeights } from "../src/index.ts";
+import { Breeze, carpet, type Climber, climberWind, dress, type DressOptions, dressClimber, findRoots, Finishes, type FoliageWind, grassWind, ground, grow, Host, instances, type Plant, loadFinishes, type Placed, type Planted, SPECIES, type Season, SEASONS, type Style, STYLES, sward, treeWind, windWeights } from "../src/index.ts";
 
 /** Where the sun of the daylight sky stands, so growth and moss agree with the picture. */
 export const SUN = new THREE.Vector3(0.556, 0.74, 0.379).normalize();
@@ -62,15 +62,16 @@ export function windOf(key: string, object: THREE.Object3D): FoliageWind | undef
 export async function prototypes(stage: Stage, keys: Iterable<string>, breeze: Breeze, options: DressOptions, level = "lod0") {
   const made = new Map<string, THREE.Object3D>();
   await Promise.all([...new Set(keys)].map(async (key) => {
-    const tree = level !== "lod0" && /greyhaven-trees|village-garden/.test(key) && !/dead/.test(key), has = stage.kit.pieces.find((p) => p.key === key)?.files.some((f) => f.level === level), { scene } = await stage.load(key, has && !tree ? level : "lod0"), shape = tree ? boughs(scene, 0.48, (await stage.load(key, level)).scene) : scene, wind = windOf(key, shape), dressed = dress(shape, { ...options, key, coarse: level !== "lod0" });
+    // Solid crowns are gathered from boughs, which are fewer and lie in the same places.
+    const levels = stage.kit.pieces.find((p) => p.key === key)?.files.map((f) => f.level) ?? [], wanted = options.style === "storybook" && /^(tree|bush)\./.test(key) ? "lod1" : level, { scene } = await stage.load(key, levels.includes(wanted) ? wanted : "lod0"), wind = windOf(key, scene), dressed = dress(scene, { ...options, key, coarse: level !== "lod0" });
     made.set(key, wind ? breeze.attach(dressed, wind, options.style === "natural" ? 0.6 : 0.35) : dressed);
   }));
   return (key: string) => made.get(key)!;
 }
-/** Plants of a plan: whole ones near the camera, light levels farther away. */
+/** Plants of a plan: whole ones near the camera, light levels farther away. Whole boughs are for trees in the distance only. */
 export async function stand(stage: Stage, plan: Plant[], eye: readonly number[], breeze: Breeze, options: DressOptions, reach = 1) {
-  const group = new THREE.Group(), near = (p: Plant) => Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) < reach * (/trees|garden/.test(p.key) ? 24 : /bushes/.test(p.key) ? 16 : 7);
-  await Promise.all(["lod0", "lod1"].map(async (level) => { const part = plan.filter((p) => near(p) === (level === "lod0")); if (part.length) group.add(instances(part, await prototypes(stage, part.map((p) => p.key), breeze, options, level))); }));
+  const group = new THREE.Group(), levelOf = (p: Plant) => { const away = Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) / reach, tree = /^tree/.test(p.key); return away < (tree ? 24 : /^bush/.test(p.key) ? 16 : 7) ? "lod0" : tree && away > 50 ? "lod2" : "lod1"; };
+  await Promise.all(["lod0", "lod1", "lod2"].map(async (level) => { const part = plan.filter((p) => levelOf(p) === level); if (part.length) group.add(instances(part, await prototypes(stage, part.map((p) => p.key), breeze, options, level))); }));
   return group;
 }
 export const styleControl: Control = { key: "style", label: "Style", type: "choice", value: "natural", options: (Object.keys(STYLES) as Style[]).map((value) => ({ value, label: STYLES[value].title })) };
@@ -110,9 +111,9 @@ export async function glade(stage: Stage, breeze: Breeze, options: DressOptions 
     rows[row].list.push({ member: 0, key, position: [x, height(x, z) - 0.12, z], normal: [0, 1, 0], turn: hash(a, r) * 6.3, scale, suits: 1 });
   };
   const free = (a: number, width: number) => Math.abs(Math.atan2(Math.sin(a - gap), Math.cos(a - gap))) > width;
-  for (let i = 0; i < 17; i++) { const a = (i / 17) * Math.PI * 2 + hash(i, seed) * 0.22; if (free(a, 0.95)) put(0, `greyhaven-trees.kit.${woods[Math.floor(hash(i, seed + 3) * woods.length)]}`, a, open + 2.5 + hash(seed, i) * 4.5, 0.62 + hash(i, 7) * 0.24); }
-  for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2 + hash(i, seed + 9) * 0.12; if (free(a, 0.7)) put(1, `greyhaven-trees.kit.${woods[Math.floor(hash(i, seed + 5) * woods.length)]}`, a, open + 10 + hash(seed + 2, i) * 11, 0.75 + hash(i, 11) * 0.3); }
-  for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2 + hash(i, seed + 13) * 0.2; if (free(a, 0.85)) put(0, `woodland-bushes.kit.${thickets[Math.floor(hash(i, seed + 15) * thickets.length)]}`, a, open + 0.4 + hash(seed + 5, i) * 7, 0.7 + hash(i, 17) * 0.55); }
+  for (let i = 0; i < 17; i++) { const a = (i / 17) * Math.PI * 2 + hash(i, seed) * 0.22; if (free(a, 0.95)) put(0, `tree.${woods[Math.floor(hash(i, seed + 3) * woods.length)]}`, a, open + 2.5 + hash(seed, i) * 4.5, 0.62 + hash(i, 7) * 0.24); }
+  for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2 + hash(i, seed + 9) * 0.12; if (free(a, 0.7)) put(1, `tree.${woods[Math.floor(hash(i, seed + 5) * woods.length)]}`, a, open + 10 + hash(seed + 2, i) * 11, 0.75 + hash(i, 11) * 0.3); }
+  for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2 + hash(i, seed + 13) * 0.2; if (free(a, 0.85)) put(0, `bush.${thickets[Math.floor(hash(i, seed + 15) * thickets.length)]}`, a, open + 0.4 + hash(seed + 5, i) * 7, 0.7 + hash(i, 17) * 0.55); }
   for (const { level, list } of rows) group.add(instances(list, await prototypes(stage, list.map((p) => p.key), breeze, options, level)));
   if (!(style === "ink" && winter)) {
     const near = 7.6, lush = (x: number, z: number) => (keepOut?.(x, z) ? 0 : (1 - smooth(0.12, 0.6, way(x, z))) * (1 - smooth(grass - 3, grass, Math.hypot(x, z))) * (winter ? 0.75 : 1)), from = (x: number, z: number) => Math.hypot(x - focus[0], z - focus[1]);
