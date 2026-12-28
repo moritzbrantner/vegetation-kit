@@ -41,7 +41,7 @@ function colourTable(image: Pixels, size = 32) {
   return Buffer.from(out).toString("base64");
 }
 /** Write the natural maps and both derived looks of one material. */
-async function finish(material: string, group: string, input: { colour: Pixels; normal?: Pixels; rough?: Pixels; cutout: boolean; scale: number; replaces?: boolean; tile?: boolean; hatch?: number; inkColour?: number; /** Relief that eats into the rim. */ ragged?: Float32Array }) {
+async function finish(material: string, group: string, input: { colour: Pixels; normal?: Pixels; rough?: Pixels; cutout: boolean; scale: number; replaces?: boolean; tile?: boolean; hatch?: number; inkColour?: number; /** Relief that eats into the rim. */ ragged?: Float32Array; pen?: number }) {
   const { colour, normal, rough, cutout, scale, ragged } = input, entry: Finish = { material, group, cutout, ...(ragged ? { ragged: true } : {}), maps: {}, table: cutout ? colourTable(colour) : undefined };
   finishes.push(entry);
   // A quick look without the slow encoder: the first materials as pictures, then stop.
@@ -57,7 +57,7 @@ async function finish(material: string, group: string, input: { colour: Pixels; 
     ...(rough ? { rough: add(file("natural", "rough"), () => rough, "data", 150) } : {}),
   };
   entry.maps.painterly = { colour: add(file("painterly", "colour"), () => seal(painterly(colour, { radius: 5 * scale, cutout, seed: material.length, tile: input.tile })), kind) };
-  entry.maps.ink = { colour: add(file("ink", "colour"), () => seal(ink(colour, { scale, cutout, seed: material.length, hatch: input.hatch, tile: input.tile, colour: input.inkColour })), kind) };
+  entry.maps.ink = { colour: add(file("ink", "colour"), () => seal(ink(colour, { scale, cutout, seed: material.length, hatch: input.hatch, tile: input.tile, colour: input.inkColour, pen: input.pen })), kind) };
   // Only a few images are held at once, so a finish waits for its own files.
   await Promise.all(jobs);
   console.log(material);
@@ -123,7 +123,7 @@ async function climberAtlas() {
   shoot(canvas, cell("ivyCluster", 1), [...N.ivy, ...N.ivyDark], rng, { size: 0.22, count: 52, twigs: 8, spread: 0.8 });
   shoot(canvas, cell("creeperCluster", 0), N.toothed, rng, { size: 0.2, count: 66, twigs: 8, spread: 0.9 });
   shoot(canvas, cell("ovalCluster", 0), N.round, rng, { size: 0.17, count: 80, twigs: 9 });
-  await finish("vegetation-leaves", "climbers", { colour: canvas.colour, normal: canvas.normal, rough: roughOf(canvas), cutout: true, scale: 1.15 });
+  await finish("vegetation-leaves", "climbers", { colour: canvas.colour, normal: canvas.normal, rough: roughOf(canvas), cutout: true, scale: 1.15, pen: 4.2 });
 }
 
 // ---- Sharper atlases for the shipped trees and bushes, in their own layout ----

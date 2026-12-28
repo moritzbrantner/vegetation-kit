@@ -12,8 +12,8 @@ export class Host {
   readonly bvh: MeshBVH;
   readonly bounds = new THREE.Box3();
   readonly sun: THREE.Vector3;
-  private light = new Map<string, number>();
-  private open = new Map<string, number>();
+  private light = new Map<number, number>();
+  private open = new Map<number, number>();
 
   /** Everything is read in world space, so place the pieces first. */
   constructor(objects: THREE.Object3D | THREE.Object3D[], options: HostOptions = {}) {
@@ -70,9 +70,9 @@ export class Host {
     const direction = new THREE.Vector3().subVectors(to, from), length = direction.length();
     return length < 1e-7 || !this.cast(from, direction, length);
   }
-  private remembered(store: Map<string, number>, point: THREE.Vector3, normal: THREE.Vector3, compute: () => number) {
+  private remembered(store: Map<number, number>, point: THREE.Vector3, normal: THREE.Vector3, compute: () => number) {
     // Light changes slowly along a wall, so one answer serves a hand's breadth.
-    const key = `${Math.round(point.x / 0.12)},${Math.round(point.y / 0.12)},${Math.round(point.z / 0.12)},${Math.round(normal.x * 2)},${Math.round(normal.y * 2)},${Math.round(normal.z * 2)}`;
+    const key = ((((Math.round(point.x / 0.12) + 8192) * 16384 + Math.round(point.y / 0.12) + 8192) * 16384 + Math.round(point.z / 0.12) + 8192) * 5 + Math.round(normal.x * 2) + 2) * 25 + (Math.round(normal.y * 2) + 2) * 5 + Math.round(normal.z * 2) + 2;
     let value = store.get(key);
     if (value === undefined) store.set(key, value = compute());
     return value;

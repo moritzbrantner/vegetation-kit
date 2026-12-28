@@ -32,18 +32,19 @@ const unitOr = (v: THREE.Vector3, other: THREE.Vector3) => (v.lengthSq() > 1e-8 
 
 /** Stems already there, to keep new ones from piling up. */
 class Crowd {
-  private cells = new Map<string, number[]>();
+  private cells = new Map<number, number[]>();
   constructor(private nodes: StemNode[], private size: number, private step: number) {}
-  add(index: number) { const { x, y, z } = this.nodes[index].point, key = `${Math.floor(x / this.size)},${Math.floor(y / this.size)},${Math.floor(z / this.size)}`; const list = this.cells.get(key); if (list) list.push(index); else this.cells.set(key, [index]); }
+  private key(x: number, y: number, z: number) { return ((x + 65536) * 131072 + y + 65536) * 131072 + z; }
+  add(index: number) { const { x, y, z } = this.nodes[index].point, key = this.key(Math.floor(x / this.size), Math.floor(y / this.size), Math.floor(z / this.size)); const list = this.cells.get(key); if (list) list.push(index); else this.cells.set(key, [index]); }
   /** 1 is one other stem straight through this place. A shoot does not crowd itself or the fork it came from. */
   at(point: THREE.Vector3, tip: Tip) {
     let sum = 0;
     const x = Math.floor(point.x / this.size), y = Math.floor(point.y / this.size), z = Math.floor(point.z / this.size), young = tip.along < this.size * 1.6, origin = this.nodes[tip.node];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const index of this.cells.get(`${x + i},${y + j},${z + k}`) ?? []) {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const list = this.cells.get(this.key(x + i, y + j, z + k)); if (list) for (const index of list) {
       const node = this.nodes[index], d = node.point.distanceTo(point);
       if (d >= this.size || (node.shoot === tip.shoot && tip.along - node.along < this.size * 2.5) || (young && node.point.distanceTo(origin.point) < this.size * 1.4)) continue;
       sum += 1 - d / this.size;
-    }
+    } }
     return (sum * this.step) / this.size;
   }
 }

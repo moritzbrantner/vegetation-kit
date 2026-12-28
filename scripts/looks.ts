@@ -52,19 +52,19 @@ export function painterly(image: Pixels, options: { radius: number; cutout: bool
 }
 
 /** Pen and wash: the scan's own veins, cracks and outline become lines over pale paper. */
-export function ink(image: Pixels, options: { scale: number; cutout: boolean; seed: number; hatch?: number; tile?: boolean; colour?: number }) {
-  const { scale, cutout, seed, hatch = 1, colour = 0.55 } = options, { width: w, height: h, data } = image, out = image.clone();
+export function ink(image: Pixels, options: { scale: number; cutout: boolean; seed: number; hatch?: number; tile?: boolean; colour?: number; /** Width of the contour, for shapes seen from afar. */ pen?: number }) {
+  const { scale, cutout, seed, hatch = 1, colour = 0.55, pen = 1.5 } = options, { width: w, height: h, data } = image, out = image.clone();
   const alpha = image.channel(3), light = image.luminance();
   if (cutout) { let sum = 0, n = 0; for (let i = 0; i < light.length; i++) if (alpha[i] > 0.5) { sum += light[i]; n++; } for (let i = 0; i < light.length; i++) light[i] = light[i] * alpha[i] + (sum / n) * (1 - alpha[i]); }
   const fine = blur(light, w, h, 0.9 * scale, options.tile), wide = blur(light, w, h, 2.6 * scale, options.tile), broad = blur(light, w, h, 11 * scale, options.tile), body = blur(image.channel(0), w, h, 6 * scale, options.tile), bodyG = blur(image.channel(1), w, h, 6 * scale, options.tile), bodyB = blur(image.channel(2), w, h, 6 * scale, options.tile);
-  const inner = cutout ? blur(alpha, w, h, 1.5 * scale) : undefined;
+  const inner = cutout ? blur(alpha, w, h, pen * scale) : undefined;
   let mean = 0, count = 0;
   for (let i = 0; i < broad.length; i++) if (alpha[i] > 0.5) { mean += broad[i]; count++; }
   mean /= count;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const j = y * w + x, i = j * 4, wobble = (noise(x / 14, y / 14, seed) - 0.5) * 0.02;
     // Light veins and dark cracks both become a pen line.
-    const ridge = Math.abs(fine[j] - wide[j]) / Math.max(broad[j], 0.08), line = smooth(0.055, 0.12, ridge + wobble) * 0.85;
+    const ridge = Math.abs(fine[j] - wide[j]) / Math.max(broad[j], 0.08), line = smooth(0.055, 0.12, ridge * (pen > 2 ? 1.35 : 1) + wobble) * 0.85;
     const outline = inner ? 1 - smooth(0.62, 0.8, inner[j] + wobble * 4) : 0;
     const tone = broad[j] / mean, stripe = Math.abs(((x + y * 0.9 + noise(x / 30, y / 30, seed + 1) * 10) / (5.2 * scale)) % 1 - 0.5) * 2;
     const shade = hatch * smooth(0.98, 0.74, tone) * smooth(0.52, 0.78, stripe) * 0.6;

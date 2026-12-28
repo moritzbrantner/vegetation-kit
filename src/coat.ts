@@ -47,9 +47,9 @@ const rules = {
 export function coat(host: Host, kind: CoatKind, options: CoatOptions): THREE.Mesh {
   const rule = rules[kind], { amount, seed = 1, detail = rule.detail, floor = host.bounds.min.y, within } = options;
   type Place = { at: THREE.Vector3; normal: THREE.Vector3; height: number; near: number[]; share: number };
-  const places: Place[] = [], known = new Map<string, number>(), faces: [number, number, number, number][] = [], box = new THREE.Box3();
+  const places: Place[] = [], known = new Map<number, number>(), faces: [number, number, number, number][] = [], box = new THREE.Box3();
   const place = (p: THREE.Vector3, normal: THREE.Vector3, weight: number) => {
-    const key = `${Math.round(p.x * 2000)},${Math.round(p.y * 2000)},${Math.round(p.z * 2000)}`;
+    const key = ((Math.round(p.x * 1000) + 65536) * 131072 + Math.round(p.y * 1000) + 65536) * 131072 + Math.round(p.z * 1000);
     let i = known.get(key);
     if (i === undefined) known.set(key, i = places.push({ at: p, normal: new THREE.Vector3(), height: 0, near: [], share: 0 }) - 1);
     places[i].normal.addScaledVector(normal, weight);
