@@ -1,4 +1,4 @@
-import type { ShowScene } from "@moritzbrantner/asset-kit-core/stage";
+import type { ShowScene, View } from "@moritzbrantner/asset-kit-core/stage";
 import * as THREE from "three";
 import { Breeze, climberMesh, coat, community, dress, ground, HOUSE, Host, instances, litter, plant, type Planted, RUIN, SEASONS, type Season, SPECIES, type SpeciesName, type Style, STYLES, survey, valley } from "../src/index.ts";
 import { climb, climbers, dispose, finishes, flag, look, number, place, prototypes, seasonControl, styleControl, SUN, text, wear, windControl } from "./shared.ts";
@@ -52,14 +52,14 @@ const ruin: ShowScene = {
   },
 };
 
-type HostPlan = { title: string; parts: Parameters<typeof place>[1][]; near: [number, number, number]; radius: number; camera?: number };
+type HostPlan = { title: string; parts: Parameters<typeof place>[1][]; near: [number, number, number]; radius: number; camera: View };
 const hosts: Record<string, HostPlan> = {
-  arch: { title: "Stone arch", parts: [{ key: "shrine.kit.arch", at: [0, 0, 0] }, { key: "shrine.kit.wall", at: [-3.9, 0, 0.05] }], near: [1.6, 0, 0.4], radius: 1.1 },
-  statue: { title: "Guardian statue", parts: [{ key: "monuments.kit.statue", at: [0, 0, 0], scale: 1.15 }, { key: "monuments.kit.urn", at: [1.7, 0, 0.3] }, { key: "shrine.kit.fallen-blocks", at: [-1.5, 0, 0.9], turn: 0.6 }], near: [0.4, 0, 0.5], radius: 1.4 },
-  cart: { title: "Handcart and barrels", parts: [{ key: "village-garden.kit.yard.handcart", at: [0, 0, 0], turn: 0.5 }, { key: "village-garden.kit.yard.barrel", at: [1.35, 0, -0.5] }, { key: "village-garden.kit.yard.barrel", at: [1.95, 0, 0.1], turn: 1.2 }, { key: "village-garden.kit.yard.woodpile", at: [-0.7, 0, -1.25], turn: 0.1 }, { key: "village-garden.kit.yard.water-butt", at: [0.75, 0, -1.2] }], near: [0.9, 0, 0.2], radius: 1.5 },
-  house: { title: "House", parts: HOUSE.stones, near: [1.4, 0, 3.2], radius: 2.4 },
-  oak: { title: "Dead oak", parts: [{ key: "greyhaven-trees.kit.dead-oak-3", at: [0, 0, 0] }], near: [0.3, 0, 0.3], radius: 1.3 },
-  boulders: { title: "Limestone boulders", parts: [{ key: "limestone-rocks.kit.block-2", at: [0, 0, 0] }, { key: "limestone-rocks.kit.block-3", at: [1.9, 0, 0.7], turn: 1.2 }, { key: "limestone-rocks.kit.block-3", at: [0.35, 1.25, -0.25], turn: 2.4, scale: 0.6 }], near: [0.6, 0, 1.4], radius: 1.6 },
+  arch: { title: "Stone arch", parts: [{ key: "shrine.kit.arch", at: [0, 0, 0] }, { key: "shrine.kit.wall", at: [-3.9, 0, 0.05] }], near: [1.6, 0, 0.4], radius: 1.1, camera: { position: [2.6, 2, 8.6], target: [-1.5, 1.9, 0], fov: 36 } },
+  statue: { title: "Guardian statue", parts: [{ key: "monuments.kit.statue", at: [0, 0, 0], scale: 1.15 }, { key: "monuments.kit.urn", at: [1.7, 0, 0.3] }, { key: "shrine.kit.fallen-blocks", at: [-1.5, 0, 0.9], turn: 0.6 }], near: [0.4, 0, 0.5], radius: 1.4, camera: { position: [2.7, 1.9, 5.9], target: [0.1, 1.4, 0], fov: 36 } },
+  cart: { title: "Handcart and barrels", parts: [{ key: "village-garden.kit.yard.handcart", at: [0, 0, 0], turn: 0.5 }, { key: "village-garden.kit.yard.barrel", at: [1.35, 0, -0.5] }, { key: "village-garden.kit.yard.barrel", at: [1.95, 0, 0.1], turn: 1.2 }, { key: "village-garden.kit.yard.woodpile", at: [-0.7, 0, -1.25], turn: 0.1 }, { key: "village-garden.kit.yard.water-butt", at: [0.75, 0, -1.2] }], near: [0.9, 0, 0.2], radius: 1.5, camera: { position: [2.6, 1.7, 4.6], target: [0.5, 0.5, -0.2], fov: 36 } },
+  house: { title: "House", parts: HOUSE.stones, near: [1.4, 0, 3.2], radius: 2.4, camera: { position: [8.4, 2.6, 11.4], target: [0.4, 2.4, 0.6], fov: 36 } },
+  oak: { title: "Dead oak", parts: [{ key: "greyhaven-trees.kit.dead-oak-3", at: [0, 0, 0] }], near: [0.3, 0, 0.3], radius: 1.3, camera: { position: [4.6, 2.4, 14.5], target: [0, 3.7, 0], fov: 36 } },
+  boulders: { title: "Limestone boulders", parts: [{ key: "limestone-rocks.kit.block-2", at: [0, 0, 0] }, { key: "limestone-rocks.kit.block-3", at: [1.9, 0, 0.7], turn: 1.2 }, { key: "limestone-rocks.kit.block-3", at: [0.35, 1.25, -0.25], turn: 2.4, scale: 0.6 }], near: [0.6, 0, 1.4], radius: 1.6, camera: { position: [2.8, 1.7, 6.4], target: [0.6, 0.75, 0], fov: 36 } },
 };
 const growth: ShowScene = {
   id: "growth", title: "Growth over anything",
@@ -90,7 +90,7 @@ const growth: ShowScene = {
     };
     show(1);
     return {
-      object: scene, sample: (time) => { show(Math.min(1, 0.02 + time / 14)); breeze.sample(time); },
+      object: scene, camera: plan.camera, sample: (time) => { show(Math.min(1, 0.02 + time / 14)); breeze.sample(time); },
       facts: () => ({ Species: SPECIES[species].title, Age: `${Math.round(shown * 100)} %`, Tips: new Set(climber.nodes.filter((n) => n.born <= shown).map((n) => n.shoot)).size, "Farthest hold": `${(worst * 1000).toFixed(1)} mm from the surface`, "Longest free hang": `${Math.max(0, ...climber.nodes.filter((n) => n.born <= shown).map((n) => n.free)).toFixed(2)} m` }),
       dispose: () => dispose(scene, breeze),
     };

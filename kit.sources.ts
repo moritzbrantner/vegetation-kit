@@ -10,6 +10,8 @@ const kept = (name: string, sha256: string, textures: string, rest: Partial<Sour
 const some = (prefix: string, names: string) => names.split(" ").map((n) => `${prefix}.kit.${n}`);
 
 export const sources: Source[] = [
+  // Texture sets and scanned herbs made by scripts/prepare.ts.
+  { name: "scans", url: `${own}/scans.tar`, sha256: "0", license: "CC0-1.0", credit: "Moritz Brantner, from ambientCG and Poly Haven scans (CC0)", publish: "*" },
   kept("greyhaven-trees", "894cb77711a80f2177f48f960d2928a39064840e684045fa83287697ba9740fd", "bark by Quaternius (CC0)", { family: { "dead-oak": "Bare trees", "": "Broadleaf trees" }, publish: "*" }),
   kept("greyhaven-old-growth", "657a79ce2411fb474debff2a51301c3f22a059c0e687c05144f76b74e584a99d", "bark by Quaternius and scans by Poly Haven (CC0)", { family: { ancient: "Ancient trees", roots: "Roots and wood", branches: "Roots and wood", fern: "Ferns", "": "Mossy stones" }, publish: "*" }),
   kept("greyhaven-pines", "18023c8f334d61a61811f3db6945f950c7639eec61bb67c11cc667706c0e2ff6", "bark by Quaternius and twigs by Poly Haven (CC0)", { family: "Conifers", publish: some("greyhaven-pines", "needle-litter pine-dead pine-sapling scots-pine scots-pine-windswept silver-fir-giant spruce spruce-young") }),

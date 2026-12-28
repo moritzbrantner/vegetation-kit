@@ -5,7 +5,7 @@
     "": {
       "name": "@moritzbrantner/vegetation-kit",
       "dependencies": {
-        "@moritzbrantner/asset-kit-core": "git+https://github.com/moritzbrantner/asset-kit-core.git#964c9f35a85c96c7db60c466c90ee6831611bec0",
+        "@moritzbrantner/asset-kit-core": "git+https://github.com/moritzbrantner/asset-kit-core.git#3edd0f41fd91e91096bf6cfcc5d23e1d3c41ac77",
         "three": "0.188.0",
         "three-mesh-bvh": "0.10.1",
       },
@@ -83,7 +83,7 @@
 
     "@img/sharp-win32-x64": ["@img/sharp-win32-x64@0.35.6", "", { "os": "win32", "cpu": "x64" }, "sha512-EUgDbmorr4LYwGXHxhioVad3HkCu3kFVuuDzIQqEKrk6XwOCxXEIgqQchMdZpzfb1rnWLa/jDlC2ZLU5hz6zNQ=="],
 
-    "@moritzbrantner/asset-kit-core": ["@moritzbrantner/asset-kit-core@github:moritzbrantner/asset-kit-core#964c9f3", { "dependencies": { "@gltf-transform/core": "^4.5.1", "@gltf-transform/extensions": "^4.5.1", "gltf-validator": "^2.0.0-dev.3.10", "meshoptimizer": "^1.3.0", "n8ao": "^2.1.2", "playwright": "^1.66.1", "three-mesh-bvh": "^0.10.1" }, "peerDependencies": { "three": "0.188.0" }, "bin": { "asset-kit": "./src/cli.ts" } }, "moritzbrantner-asset-kit-core-964c9f3", "sha512-xWZBQeQHmUH7YXKtSynLi8Rtncq7ZN2lDD7sX9Qq9UlMbs79rnaJoG2YT8CK1XgHGWKOWdxIRun2FobC2rv4Ww=="],
+    "@moritzbrantner/asset-kit-core": ["@moritzbrantner/asset-kit-core@github:moritzbrantner/asset-kit-core#3edd0f4", { "dependencies": { "@gltf-transform/core": "^4.5.1", "@gltf-transform/extensions": "^4.5.1", "gltf-validator": "^2.0.0-dev.3.10", "meshoptimizer": "^1.3.0", "n8ao": "^2.1.2", "playwright": "^1.66.1", "three-mesh-bvh": "^0.10.1" }, "peerDependencies": { "three": "0.188.0" }, "bin": { "asset-kit": "./src/cli.ts" } }, "moritzbrantner-asset-kit-core-3edd0f4", "sha512-tyH8/MZ9LO1Ybh+1ZdOH4s51rLsyOD0q+JK5dHvgude2qUiNLCiH5hp9YEQDpH8H1ZZijKYlPI1dlbrnuMrTig=="],
 
     "@tweenjs/tween.js": ["@tweenjs/tween.js@23.1.3", "", {}, "sha512-vJmvvwFxYuGnF2axRtPYocag6Clbb5YS7kLL+SO/TeVFzHqDIWrNKYtcsPMibjDx9O+bu+psAy9NKfWklassUA=="],
 
