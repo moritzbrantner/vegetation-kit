@@ -1,0 +1,26 @@
+{
+  "name": "@moritzbrantner/vegetation-kit",
+  "version": "0.1.0",
+  "description": "Plants that climb any mesh, four styles, four seasons, one wind and rule-based planting",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "check": "tsc -p . && bun test",
+    "prepare-sources": "bun scripts/prepare.ts"
+  },
+  "dependencies": {
+    "@moritzbrantner/asset-kit-core": "git+https://github.com/moritzbrantner/asset-kit-core.git#ef4b5e0de120caa98b2781c4f78c1e4b4cf1c518",
+    "three": "0.188.0",
+    "three-mesh-bvh": "0.10.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/three": "0.188.0",
+    "sharp": "^0.35.0",
+    "typescript": "7.1.2"
+  },
+  "trustedDependencies": ["sharp"],
+  "repository": { "type": "git", "url": "git+https://github.com/moritzbrantner/vegetation-kit.git" }
+}
