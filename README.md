@@ -29,6 +29,8 @@ Spring brings young leaves and blossom, autumn turns and thins the leaves, winte
 
 **Move in one wind.** The motion is the foliage wind of [render-engine](https://github.com/moritzbrantner/render-engine), so a game shows the same movement as the page. Roots and attached stems do not move.
 
+**Carry leaves of true size.** Trees and bushes are made of twigs. Each card shows one twig with about forty photographed leaves and is cut so that a beech leaf measures 7.5 cm and a hawthorn leaf 4 cm. Bushes grow stem by stem from the ground. Far trees use pictures of whole boughs, on which the leaves are just as large. The table is in [`src/sprays.ts`](src/sprays.ts) and tests hold every species to it.
+
 **Plant a place.** Every species has a range of slope, light and moisture and its own distance to others. Trees settle first and shade the rest. The result is a list of numbers that a game can read. Grass is laid as a carpet of squares that follow the ground.
 
 ## Use the files in a game
@@ -40,7 +42,8 @@ Pin `https://github.com/moritzbrantner/vegetation-kit/releases/download/kit-v<N>
 | `climber.<name>` | A climber together with its host, for example `climber.ivy-arch`. |
 | `climber.<species>-<shape>` | A climber alone, for a wall, a corner, a column or a beam. `data.fits` says where to put it. |
 | `climber.house-<species>` | A climber alone that fits a released building in place. |
-| `styled.<plant>.<style>-<season>` | Shipped plants in a style and a season. |
+| `tree.<name>`, `bush.<name>-<n>` | Trees in three levels and bushes in two, with leaves of true size. A style and a season follow the name where there are any, for example `tree.oak.painterly-summer`. |
+| `styled.<plant>.<style>-<season>` | Small plants in a style and a season. |
 | `cover.sward-<n>.<style>-<season>` | Grass by the metre, in three levels. Lay the squares 0.9 m apart and turn them at random. |
 | `scan.<plant>-<n>` | Single scanned herbs, ferns, flowers and grass. |
 | `plan.stream-valley` | Ground with a planting plan in its data. |
@@ -74,7 +77,8 @@ scene.add(coat(host, "moss", { amount: 0.5 }));
 - `loadFinishes(styles, groups, load)` reads the texture sets. `dress(object, { style, season, finishes })` dresses any shipped plant or stone. `dressClimber` does the same for a grown one.
 - `new Breeze(wind).attach(object, treeWind(height))` moves it. Call `breeze.sample(time)` each frame.
 - `sward({ seed, season, style })` makes a square of grass and `carpet(host, squares, { seed, area, spacing })` lays it over the ground.
-- `thin(herb, 0.3)` and `boughs(tree)` make light levels for the distance that keep blades and branches whole.
+- `bush("hazel", { seed, level })` grows a bush. `tree(shipped, "oak", level)` puts a crown of true-sized leaves on a shipped tree.
+- `boughs(tree)` makes light wood for the distance that keeps every branch whole.
 - `plant(host, { members, area, seed })` returns a plan and `instances(plan, prototype)` shows it.
 
 Nothing here needs a browser. The kit itself is baked with the same calls in [`kit.config.ts`](kit.config.ts).
@@ -83,6 +87,7 @@ Nothing here needs a browser. The kit itself is baked with the same calls in [`k
 
 - **A species.** Add a row to [`src/species.ts`](src/species.ts). The numbers weigh the choices of a tip: keep going, climb, seek light, wander, avoid neighbours, follow ledges. The scene "Growth over anything" lists it by itself.
 - **A style.** Add its name in [`src/style.ts`](src/style.ts), what it does to a colour in `grade`, and what it does to shapes in `foliage` and `solid`. If it needs textures, add a filter in [`scripts/looks.ts`](scripts/looks.ts).
+- **A tree or bush.** Add its leaf to [`src/sprays.ts`](src/sprays.ts), its twig to `sprayAtlas` in [`scripts/prepare.ts`](scripts/prepare.ts), and a row to [`src/trees.ts`](src/trees.ts) or to `BUSHES` in [`src/crown.ts`](src/crown.ts).
 - **A plant for communities.** Add a row to [`src/community.ts`](src/community.ts).
 - **A piece.** Yield it in [`kit.config.ts`](kit.config.ts).
 
@@ -104,17 +109,17 @@ The texture sets are made by `bun scripts/prepare.ts` from downloads that are pi
 - A climber knows the host and itself. Two climbers on one host do not avoid each other.
 - Moss and snow are shells over the surface. They do not fall off and they do not fill gaps between stones.
 - The season of a scanned herb is a change of colour and number. It does not grow new shapes.
-- Trees come from asset-tooling and are made of leaf cards. They look best from about five metres. Far crowns still look a little clumped.
-- The second level of the trees under `greyhaven-trees` comes as it was released. Reduction pulled some of its thin branches into broad shards. `boughs` makes a clean one, and the `styled.` trees already use it.
-- The kit is about 175 MB. Climbers have up to 240,000 triangles each and take most of it. A scene of the showcase loads between 45 and 90 MB.
+- Trees have the wooden frames of asset-tooling. Their crowns are flat cards, so they look best from about three metres.
+- Conifers keep their shipped needles. They have not been rebuilt like the broadleaf trees.
+- The release is about 230 MB of plain glTF with KTX2 textures. The page loads a packed copy. Climbers take a good third of the kit and have up to 135,000 triangles each.
 - Planting looks at the ground below each plant. It does not simulate years of competition.
 
 ## Licences
 
 The code is MIT. Every piece in `kit.json` names its licence and its credit.
 
-- Trees, bushes, meadow, marsh, forest floor, deadwood, stones and the house: Moritz Brantner, [asset-tooling](https://github.com/moritzbrantner/asset-tooling), with bark, grass and flowers by Quaternius and scans by Poly Haven, all CC0.
+- The wood of the trees, meadow, marsh, forest floor, deadwood, stones and the house: Moritz Brantner, [asset-tooling](https://github.com/moritzbrantner/asset-tooling), with bark, grass and flowers by Quaternius and scans by Poly Haven, all CC0.
 - Leaves, bark, moss, snow and ground: [ambientCG](https://ambientcg.com), CC0.
 - Ferns, nettles, flowers, grass and the tree stump under `scan.`: [Poly Haven](https://polyhaven.com), CC0.
 
-Some bundles in asset-tooling are replaced in place. This repository keeps the exact archives it was built from in the release [`sources-v1`](https://github.com/moritzbrantner/vegetation-kit/releases/tag/sources-v1), together with the texture sets made here.
+Some bundles in asset-tooling are replaced in place. This repository keeps the exact archives it was built from in the release [`sources-v1`](https://github.com/moritzbrantner/vegetation-kit/releases/tag/sources-v1). The texture sets made here are in [`sources-v2`](https://github.com/moritzbrantner/vegetation-kit/releases/tag/sources-v2).

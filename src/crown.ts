@@ -1,5 +1,5 @@
 // Leaves for trees and bushes. A crown is made of twigs that sit on the wood: each card shows one photographed twig with
-// some forty leaves, cut to the size at which a leaf of that species measures what it does in life. Far levels use whole
+// some forty leaves, cut to the size at which a leaf of that species measures what it does in life. Far trees use whole
 // boughs, on which the leaves are just as large.
 import { random, type Random } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
@@ -13,16 +13,16 @@ export const SPRAY_LEVEL = linear(SPRAY_MEAN);
 
 /** Where a twig grows: its foot, the way it points, how far out of the crown it is, and which part of the plant it moves with. */
 export type Twig = { foot: THREE.Vector3; way: THREE.Vector3; out: THREE.Vector3; depth: number };
-export type LeafOptions = { species: SprayName; twigs: Twig[]; height: number; seed: number | string; far?: boolean; share?: number };
+export type LeafOptions = { species: SprayName; twigs: Twig[]; height: number; seed: number | string; far?: boolean; share?: number; /** Factor on the size of each card. */ size?: number };
 
 /** One mesh of leaf cards. Colours are those of high summer; `dress` turns them with the year and the style. */
-export function leaves({ species, twigs, height, seed, far = false, share = 1 }: LeafOptions): THREE.Mesh {
+export function leaves({ species, twigs, height, seed, far = false, share = 1, size: factor = 1 }: LeafOptions): THREE.Mesh {
   const own = SPRAYS[species], rng = random(`${seed}/leaves/${far}`), kept = twigs.filter(() => rng() < share), count = kept.length;
   const position = new Float32Array(count * 12), normal = new Float32Array(count * 12), uv = new Float32Array(count * 8), colour = new Uint8Array(count * 16), wind = new Uint8Array(count * 16), index = new Uint32Array(count * 6);
   const base = new THREE.Color(own.colour), warm = new THREE.Color("#a4a83c"), cool = new THREE.Color("#2f5a3a"), c = new THREE.Color(), side = new THREE.Vector3(), face = new THREE.Vector3(), up = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3(), p2 = new THREE.Vector3(), roll = new THREE.Quaternion();
   const card = own.leaf / (far ? own.boughShare : own.share);
   kept.forEach((twig, k) => {
-    const size = card * rng.range(0.8, 1.22), cell = cellOf(far ? own.bough : rng.pick(own.twigs)), flip = rng() < 0.5, way = twig.way;
+    const size = card * Math.min(1.24, factor * rng.range(0.8, 1.22)), cell = cellOf(far ? own.bough : rng.pick(own.twigs)), flip = rng() < 0.5, way = twig.way;
     // Twigs lie like open hands: broad side to the light, each rolled a little its own way.
     up.copy(twig.out).multiplyScalar(0.7).add(p.set(rng.range(-0.55, 0.55), 0.75 + rng.range(-0.4, 0.4), rng.range(-0.55, 0.55)));
     side.crossVectors(way, up); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize().applyQuaternion(roll.setFromAxisAngle(way, rng.range(-0.75, 0.75)));
@@ -124,14 +124,14 @@ function tubes(branches: Branch[], height: number, sides: (radius: number) => nu
 }
 /** A bush from its roots: stems that rise and lean out, side shoots on them, and leaves on the shoots. */
 export function bush(name: string, options: { seed: number | string; level?: 0 | 1 }): THREE.Group {
-  const plan = BUSHES[name], { seed, level = 0 } = options, { species, height, width, arch, forks } = plan, own = SPRAYS[species], far = level > 0, card = own.leaf / (far ? own.boughShare : own.share), rng: Random = random(`${name}/${seed}`), group = new THREE.Group(), branches: Branch[] = [], twigs: Twig[] = [], middle = new THREE.Vector3(0, height * 0.32, 0);
+  const plan = BUSHES[name], { seed, level = 0 } = options, { species, height, width, arch, forks } = plan, own = SPRAYS[species], far = level > 0, card = own.leaf / own.share, rng: Random = random(`${name}/${seed}`), group = new THREE.Group(), branches: Branch[] = [], twigs: Twig[] = [], middle = new THREE.Vector3(0, height * 0.32, 0);
   const grow = (from: THREE.Vector3, way: THREE.Vector3, length: number, radius: number, order: number, droop: number) => {
     const steps = order ? 4 : 7, points = [from.clone()], d = way.clone();
     for (let k = 1; k <= steps; k++) { d.y -= (droop * 1.6 * (k / steps)) / steps; d.add(new THREE.Vector3(rng.range(-0.1, 0.1), 0, rng.range(-0.1, 0.1))).normalize(); const p = points[k - 1].clone().addScaledVector(d, length / steps); p.y = Math.max(p.y, 0.05); points.push(p); }
     branches.push({ points, from: radius, to: radius * 0.3 }); return points;
   };
   const leafy = (points: THREE.Vector3[], first: number, length: number) => {
-    const count = Math.max(1, Math.round((length / (card * 0.3)) * plan.full * (far ? 0.75 : 1)));
+    const count = Math.max(1, Math.round((length / (card * 0.3)) * plan.full));
     for (let k = 0; k < count; k++) {
       const f = (first + (1 - first) * ((k + rng()) / count)) * (points.length - 1), i = Math.min(points.length - 2, Math.floor(f)), foot = points[i].clone().lerp(points[i + 1], f - i), along = points[i + 1].clone().sub(points[i]).normalize(), out = foot.clone().sub(middle).normalize();
       const way = along.multiplyScalar(k === count - 1 ? 1.4 : 0.55).addScaledVector(out, 0.55).add(new THREE.Vector3(rng.range(-0.75, 0.75), rng.range(-0.3, 0.6), rng.range(-0.75, 0.75))).normalize();
@@ -152,7 +152,7 @@ export function bush(name: string, options: { seed: number | string; level?: 0 |
     }
   }
   group.name = name;
-  const mesh = leaves({ species, twigs: depths(twigs, middle), height, seed: `${name}/${seed}`, far });
+  const mesh = leaves({ species, twigs: depths(twigs, middle), height, seed: `${name}/${seed}`, share: far ? 0.5 : 1, size: far ? 1.16 : 1 });
   group.add(tubes(far ? branches.filter((_, i) => i % (forks + 1) === 0 || i % 3 === 0) : branches, height, (r) => (far ? 3 : r > 0.02 ? 6 : 4), plan.bark), mesh);
   return group;
 }

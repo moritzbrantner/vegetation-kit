@@ -1,7 +1,17 @@
-// The wood of a tree for the distance.
+// Trees for the distance: fewer cards, and wood without its finest twigs.
+import { random } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import { compact, kindOf, unpack } from "./style.ts";
+import { islands } from "./wind.ts";
 
+/** Fewer leaf cards, each a little larger. Every card stays whole. */
+export function sparse(crown: THREE.BufferGeometry, share: number, seed: number | string = 1) {
+  const geometry = unpack(crown), { position } = geometry.attributes, own = islands(geometry), index = geometry.index!, rng = random(`${seed}/sparse`), keep = new Map<number, boolean>(), centre = new Map<number, THREE.Vector4>(), grow = share ** -0.36;
+  for (let i = 0; i < position.count; i++) { if (!keep.has(own[i])) keep.set(own[i], rng() < share); const c = centre.get(own[i]) ?? new THREE.Vector4(); c.x += position.getX(i); c.y += position.getY(i); c.z += position.getZ(i); c.w++; centre.set(own[i], c); }
+  for (let i = 0; i < position.count; i++) { const c = centre.get(own[i])!; position.setXYZ(i, c.x / c.w + (position.getX(i) - c.x / c.w) * grow, c.y / c.w + (position.getY(i) - c.y / c.w) * grow, c.z / c.w + (position.getZ(i) - c.z / c.w) * grow); }
+  geometry.setIndex(Array.from(index.array).filter((_, k) => keep.get(own[index.getX(k - (k % 3))])));
+  return compact(geometry);
+}
 /**
  * A tree without its finest twigs, which the leaves hide from afar. Reducing the whole mesh instead pulls thin branches
  * into broad shards, so every branch here stays whole or goes. `leaves` may bring the lighter crown of another level.

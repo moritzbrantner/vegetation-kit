@@ -110,8 +110,8 @@ function stems(climber: Climber, age: number, level: number) {
   const [young, old] = stem.colour.map(rgb), tile = root ? 0.55 : 0.4;
   for (const [id, list] of shoots) {
     const last = nodes[list.at(-1)!], start = nodes[nodes[list[0]].parent], thick = radius[list[0]];
-    if (level === 1 && thick < stem.tip * 1.7) continue;
-    if (level === 2 && thick < stem.tip * 2.2) continue;
+    if (level === 1 && thick < stem.tip * 2.4) continue;
+    if (level === 2 && thick < stem.tip * 3) continue;
     let rings: Ring[] = [{ at: start.point.clone(), out: start.normal.clone(), r: Math.min(radius[nodes[list[0]].parent], thick * 1.2), along: 0, free: start.free, phase: nodes[list[0]].phase, born: nodes[list[0]].from }];
     for (const i of list) {
       const node = nodes[i], part = Math.min(1, (age - node.from) / (node.born - node.from)), previous = nodes[node.parent];
@@ -130,7 +130,7 @@ function stems(climber: Climber, age: number, level: number) {
       rings.forEach((ring, k) => { fine.push(ring); const next = rings[k + 1]; if (next) fine.push({ at: curve.getPoint((k + 0.5) / (rings.length - 1)), out: ring.out.clone().add(next.out).normalize(), r: (ring.r + next.r) / 2, along: (ring.along + next.along) / 2, free: (ring.free + next.free) / 2, phase: next.phase, born: next.born }); });
       rings = fine;
     }
-    rings = straighten(rings, [0.0012, 0.004, 0.012][level], [0.22, 0.4, 0.8][level]);
+    rings = straighten(rings, [0.002, 0.006, 0.014][level], [0.3, 0.5, 0.9][level]);
     const sides = Math.max(3, Math.round((thick > 0.03 ? 10 : thick > 0.012 ? 7 : thick > 0.006 ? 5 : 3) / (1 + level * 0.6))), turns = Math.max(1, Math.round((thick * Math.PI * 2) / tile)), stretch = turns / Math.max(tile * turns, thick * Math.PI * 2);
     const lobes = level === 0 && thick > 0.009 ? 1 : 0, offset = (id * 2.399) % 6.283, forward = new THREE.Vector3(), out = new THREE.Vector3(), across = new THREE.Vector3(), radial = new THREE.Vector3(), round = new THREE.Vector3(), at = new THREE.Vector3(), normal = new THREE.Vector3();
     rings.forEach((ring, k) => {
@@ -170,8 +170,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 function foliage(climber: Climber, age: number, level: number, season: Season) {
   const sheet = new Sheet(), when: number[] = [], { species, nodes } = climber, { leaf, bloom } = species, now = SEASONS[season], evergreen = !species.autumn;
   if (!leaf) return { sheet, when };
-  // Under a dense sheet of small leaves most of a plant is hidden, so a quarter of them stays away.
-  const share = level === 0 ? (leaf.cluster ? 0.74 : 1) : level === 1 ? 0.5 : leaf.cluster ? 0.16 : 0.26, bigger = level === 0 ? (leaf.cluster ? 1.12 : 1) : level === 1 ? 1.38 : leaf.cluster ? 3 : 1.9, tall = leaf.cell === "pinnate";
+  // Under a dense sheet of small leaves most of a plant is hidden, so a good third of them stays away.
+  const share = level === 0 ? (leaf.cluster ? 0.62 : 1) : level === 1 ? 0.36 : leaf.cluster ? 0.16 : 0.26, bigger = level === 0 ? (leaf.cluster ? 1.2 : 1) : level === 1 ? 1.55 : leaf.cluster ? 3 : 1.6, tall = leaf.cell === "pinnate";
   const keep = evergreen ? 1 : now.leaves, aim = new THREE.Vector3(), normal = new THREE.Vector3(), base = new THREE.Vector3(), slip = new THREE.Vector3();
   for (const site of climber.leaves) {
     if (site.born >= age) break;
@@ -188,7 +188,7 @@ function foliage(climber: Climber, age: number, level: number, season: Season) {
     const node = nodes[site.node], wind: [number, number, number] = [swing(site.free), 1, site.free > 0 ? site.phase : (site.shade * 5.7) % 1];
     let lit: RGB = [colour[0] / LEAF_LEVEL, colour[1] / LEAF_LEVEL, colour[2] / LEAF_LEVEL];
     if (now.snow > 0 && normal.y > 0.25 && site.light > 0.25) { const lie = smooth(0.25, 0.75, normal.y) * smooth(0.25, 0.6, site.light + (pick - 0.5) * 0.3); lit = mix(lit, [1.75, 1.82, 1.95], lie); }
-    const cluster = level === 2 && leaf.cluster;
+    const cluster = level === 2 && (evergreen || now.leaves > 0.2) && leaf.cluster;
     // A thin stalk from the stem to the leaf.
     if (level === 0 && site.foot.distanceTo(base) > 0.034) {
       slip.subVectors(base, site.foot).normalize();
