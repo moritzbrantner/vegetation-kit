@@ -22,6 +22,23 @@ function attachment(climber: Climber, host?: string) {
 function coarse({ attributes: { position }, index }: THREE.BufferGeometry) {
   return { vertices: Array.from({ length: position.count }, (_, i) => [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1000) / 1000)), triangles: Array.from({ length: index!.count / 3 }, (_, i) => [0, 1, 2].map((k) => index!.getX(i * 3 + k))) };
 }
+/** Round a shape to what an eye can tell apart: half a millimetre, half a degree, half a texel, one step of a screen colour. It packs to about half. */
+function rounded<T extends THREE.Object3D>(object: T): T {
+  object.traverse((o) => {
+    const geometry = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    for (const [name, steps] of [["position", 2048], ["normal", 128], ["uv", 2048]] as const) {
+      const a = geometry?.getAttribute(name);
+      if (a?.array instanceof Float32Array && !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) a.array.forEach((v, i) => { a.array[i] = Math.round(v * steps) / steps; });
+    }
+    const colour = geometry?.getAttribute("color");
+    if (geometry && colour?.array instanceof Float32Array) {
+      const bytes = new Uint8Array(colour.count * 4).fill(255), clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
+      for (let i = 0; i < colour.count; i++) { bytes[i * 4] = clamp(colour.getX(i)); bytes[i * 4 + 1] = clamp(colour.getY(i)); bytes[i * 4 + 2] = clamp(colour.getZ(i)); }
+      geometry.setAttribute("color", new THREE.BufferAttribute(bytes, 4, true));
+    }
+  });
+  return object;
+}
 type Dressed = Omit<ClimberMeshOptions, "level" | "leaves"> & { style: Style; season: Season };
 /** Three levels of one climber, with its wind and its attachment. */
 function levels(climber: Climber, finishes: Finishes, options: Dressed, host?: { key: string; object(level: number): THREE.Object3D }) {
@@ -30,7 +47,7 @@ function levels(climber: Climber, finishes: Finishes, options: Dressed, host?: {
     group.name = climber.name;
     // Every engine finds the tangents of a leaf by itself, and they would be a quarter of the file.
     plant.traverse((o) => { (o as THREE.Mesh).geometry?.deleteAttribute("tangent"); });
-    group.add(plant);
+    group.add(rounded(plant));
     if (host) { const stone = host.object(level); stone.name = "host"; group.add(stone); }
     return { group, growth: plant.userData.growth as unknown };
   };
@@ -80,7 +97,7 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
       const white = SEASONS[season].snow ? coat(stone.solid, "snow", { amount: 0.9, seed }) : undefined;
       yield {
         separate: true, key: `${key(id)}${tail}`, title: title + note, family: "Grown on a host", tags: [species, style, season], license, credit: `${credit}. Host: Moritz Brantner, asset-tooling`, collision,
-        ...levels(climber, finishes, { style, season }, { key: parts.map((p) => p.key).join(" "), object: (level) => { const all = new THREE.Group(); all.add(dress(stone.levels[level], { style, season, finishes })); if (shell && level < 2) all.add(dress(green, { style, season, finishes })); if (white) { const snow = new THREE.Group(); snow.add(white); all.add(dress(snow, { style, season, finishes })); } return all; } }),
+        ...levels(climber, finishes, { style, season }, { key: parts.map((p) => p.key).join(" "), object: (level) => { const all = new THREE.Group(); all.add(dress(stone.levels[level], { style, season, finishes })); if (shell && level < 2) all.add(rounded(dress(green, { style, season, finishes }))); if (white) { const snow = new THREE.Group(); snow.add(white); all.add(rounded(dress(snow, { style, season, finishes }))); } return all; } }),
       };
     }
   }
@@ -127,14 +144,14 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
     const near = await load("lod0"), farther = await load("lod1").catch(() => undefined);
     for (const [style, season] of looks) yield {
       key: `styled.${name}.${style}-${season}`, title: `${capital(name.replace(/-\d$/, "").replace(/-/g, " "))}, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Styles and seasons", tags: [style, season], license, credit: `${credit}. Shape: Moritz Brantner, asset-tooling ${source}`,
-      model: dress(near, { style, season, finishes, key: from }), ...(farther && style !== "storybook" ? { levels: [{ model: dress(farther, { style, season, finishes, key: from }), distance: small ? 12 : 30 }] } : {}),
+      model: rounded(dress(near, { style, season, finishes, key: from })), ...(farther && style !== "storybook" ? { levels: [{ model: rounded(dress(farther, { style, season, finishes, key: from })), distance: small ? 12 : 30 }] } : {}),
       collision: small || height < 3 ? "none" : { boxes: [{ min: [-0.3, 0, -0.3], max: [0.3, 2.6, 0.3], id: "trunk" }] }, data: { wind: windData(wind), style, season },
     };
   }
 
   // ---- Grass to lay side by side ----
   for (const [style, season] of [["natural", "summer"], ["natural", "spring"], ["natural", "autumn"], ["natural", "winter"], ["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] as [Style, Season][]) for (const n of style === "natural" && season === "summer" ? [1, 2, 3] : [1]) {
-    const patch = (blades: number, joints?: number, breadth?: number) => new THREE.Group().add(sward({ seed: n, style, season, blades, joints, breadth }));
+    const patch = (blades: number, joints?: number, breadth?: number) => rounded(new THREE.Group().add(sward({ seed: n, style, season, blades, joints, breadth })));
     yield { separate: true, key: `cover.sward-${n}.${style}-${season}`, title: `Grass, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Grass by the metre", tags: [style, season, "grass"], license: "MIT", credit: "Moritz Brantner", collision: "none", model: patch(270), levels: [{ model: patch(110, 2, 2), distance: 8 }, { model: patch(45, 1, 3.6), distance: 20 }], data: { wind: windData(grassWind(0.3)), style, season, fits: "a square of 1.3 m, laid 0.9 m apart and turned at random" } };
   }
 
