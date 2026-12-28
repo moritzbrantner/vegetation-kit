@@ -5,4 +5,4 @@ on:
 jobs:
   kit:
     permissions: { contents: write, pages: write, id-token: write }
-    uses: moritzbrantner/asset-kit-core/.github/workflows/kit.yml@3edd0f41fd91e91096bf6cfcc5d23e1d3c41ac77
+    uses: moritzbrantner/asset-kit-core/.github/workflows/kit.yml@4740aba9fe830065aa738b8be714d92746e153ef

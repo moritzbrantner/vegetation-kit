@@ -1,4 +1,4 @@
-import { type BuildContext, defineKit, type MadePiece, measure } from "@moritzbrantner/asset-kit-core";
+import { type BuildContext, defineKit, type MadePiece, measure, type Piece } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import { sources } from "./kit.sources.ts";
 import { type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, type Style, STYLES, treeWind, valley, windData, windWeights } from "./src/index.ts";
@@ -28,6 +28,8 @@ function levels(climber: Climber, finishes: Finishes, options: Dressed, host?: {
   const make = (level: 0 | 1 | 2) => {
     const group = new THREE.Group(), plant = dressClimber(climber, { ...options, finishes, level });
     group.name = climber.name;
+    // Every engine finds the tangents of a leaf by itself, and they would be a quarter of the file.
+    plant.traverse((o) => { (o as THREE.Mesh).geometry?.deleteAttribute("tangent"); });
     group.add(plant);
     if (host) { const stone = host.object(level); stone.name = "host"; group.add(stone); }
     return { group, growth: plant.userData.growth as unknown };
@@ -50,13 +52,20 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   }
   const at = (x: number, y = 0, z = 0) => new THREE.Vector3(x, y, z), key = (id: string) => `climber.${id}`;
 
+  // ---- Texture sets and scanned herbs ----
+  // They are passed on as pieces of this kit, so that everything here shares one copy of each texture.
+  for (const id of keys) {
+    const { title, family, tags, data, origin, files, collision } = context.describe("scans", id) as unknown as Piece, [near, ...far] = files, load = async (level: string) => (await context.load("scans", id, level)).scene;
+    yield { separate: true, key: id, title, family, tags, data, collision, license: origin.license, credit: origin.credit, model: await load(near.level), levels: await Promise.all(far.map(async (f) => ({ model: await load(f.level), distance: f.distance ?? 10 }))) };
+  }
+
   // ---- Climbers with their hosts ----
   type Plan = { id: string; title: string; species: SpeciesName; parts: { key: string; at?: [number, number, number]; turn?: number }[]; roots: number; near?: THREE.Vector3; radius?: number; seed: number; vigour?: number; moss?: number; looks?: [Style, Season][] };
   const first: [Style, Season] = ["natural", "summer"];
   const plans: Plan[] = [
-    { id: "ivy-arch", title: "Ivy on a stone arch", species: "ivy", parts: [{ key: "shrine.kit.arch" }], roots: 2, near: at(-1.7, 0, 0.36), radius: 0.9, seed: 3, vigour: 0.95, moss: 0.45, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"], ["natural", "winter"]] },
+    { id: "ivy-arch", title: "Ivy on a stone arch", species: "ivy", parts: [{ key: "shrine.kit.arch" }], roots: 2, near: at(-1.7, 0, 0.36), radius: 0.9, seed: 3, vigour: 0.95, moss: 0.45, looks: [["storybook", "summer"], ["natural", "winter"]] },
     { id: "wisteria-arch", title: "Wisteria on a stone arch", species: "wisteria", parts: [{ key: "shrine.kit.arch" }], roots: 2, near: at(1.7, 0, 0.36), radius: 0.8, seed: 5, vigour: 1.15, looks: [["natural", "spring"], ["storybook", "spring"]] },
-    { id: "creeper-wall", title: "Virginia creeper on a broken wall", species: "creeper", parts: [{ key: "shrine.kit.wall" }], roots: 3, near: at(0, 0, 0.3), radius: 2.4, seed: 2, vigour: 0.9, looks: [["natural", "autumn"], ["storybook", "autumn"], ["painterly", "autumn"]] },
+    { id: "creeper-ruin", title: "Virginia creeper on a broken wall", species: "creeper", parts: [{ key: "shrine.kit.wall" }], roots: 3, near: at(0, 0, 0.3), radius: 2.4, seed: 2, vigour: 0.9, looks: [["natural", "autumn"], ["painterly", "autumn"]] },
     { id: "ivy-statue", title: "Ivy on a guardian", species: "ivy", parts: [{ key: "monuments.kit.statue" }], roots: 2, seed: 6, vigour: 0.7, moss: 0.4, looks: [["ink", "summer"]] },
     { id: "fig-pillar", title: "Strangler roots on a pillar", species: "fig", parts: [{ key: "shrine.kit.pillar" }], roots: 2, seed: 4, vigour: 0.85 },
     { id: "curtain-arch", title: "Hanging vines under an arch", species: "curtain", parts: [{ key: "shrine.kit.arch" }], roots: 4, seed: 7, vigour: 0.85 },
@@ -130,4 +139,4 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   yield { key: "plan.stream-valley", title: "Stream valley with its planting plan", family: "Planting plans", license, credit: `${credit}, ground by ambientCG (CC0)`, collision: { mesh: coarse(ground(34, height, { segments: 34 }).mesh.geometry) }, model: dress(stand, { style: "natural", season: "summer", finishes }), data: { plan: planData(plan), water: 0 } };
 }
 
-export default defineKit({ name: "vegetation-kit", title: "Vegetation", sources, budget: { triangles: 420_000, materials: 8, megabytes: 240 }, pieces });
+export default defineKit({ name: "vegetation-kit", title: "Vegetation", sources, compress: true, budget: { triangles: 420_000, materials: 8, megabytes: 240 }, pieces });

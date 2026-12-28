@@ -266,7 +266,9 @@ function blossom(object: THREE.Object3D, inverse: THREE.Matrix4, options: DressO
 class Facets {
   position: number[] = []; normal: number[] = []; colour: number[] = []; wind: number[] = [];
   triangle(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, colour: RGB, wind: [number, number, number][]) {
-    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    if (n.length() < 1e-9) return;
+    n.normalize();
     [a, b, c].forEach((p, i) => { this.position.push(p.x, p.y, p.z); this.normal.push(n.x, n.y, n.z); this.colour.push(colour[0], colour[1], colour[2], 1); const w = wind[Math.min(i, wind.length - 1)]; this.wind.push(w[0], w[1], w[2], 0); });
   }
   mesh(name: string, double: boolean) {
