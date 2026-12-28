@@ -68,10 +68,10 @@ export async function prototypes(stage: Stage, keys: Iterable<string>, breeze: B
   }));
   return (key: string) => made.get(key)!;
 }
-/** Plants of a plan: whole ones near the camera, light levels farther away. */
+/** Plants of a plan: whole ones near the camera, light levels farther away. Whole boughs are for trees in the distance only. */
 export async function stand(stage: Stage, plan: Plant[], eye: readonly number[], breeze: Breeze, options: DressOptions, reach = 1) {
-  const group = new THREE.Group(), near = (p: Plant) => Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) < reach * (/^tree/.test(p.key) ? 24 : /^bush/.test(p.key) ? 16 : 7);
-  await Promise.all(["lod0", "lod1"].map(async (level) => { const part = plan.filter((p) => near(p) === (level === "lod0")); if (part.length) group.add(instances(part, await prototypes(stage, part.map((p) => p.key), breeze, options, level))); }));
+  const group = new THREE.Group(), levelOf = (p: Plant) => { const away = Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) / reach, tree = /^tree/.test(p.key); return away < (tree ? 24 : /^bush/.test(p.key) ? 16 : 7) ? "lod0" : tree && away > 50 ? "lod2" : "lod1"; };
+  await Promise.all(["lod0", "lod1", "lod2"].map(async (level) => { const part = plan.filter((p) => levelOf(p) === level); if (part.length) group.add(instances(part, await prototypes(stage, part.map((p) => p.key), breeze, options, level))); }));
   return group;
 }
 export const styleControl: Control = { key: "style", label: "Style", type: "choice", value: "natural", options: (Object.keys(STYLES) as Style[]).map((value) => ({ value, label: STYLES[value].title })) };

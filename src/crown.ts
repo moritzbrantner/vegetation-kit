@@ -73,8 +73,8 @@ function depths(twigs: Twig[], middle: THREE.Vector3) {
   return twigs;
 }
 /** Twigs for a tree with a wooden frame. `places` are points where its crown is, with the reach around each of them. */
-export function twigsOn(wood: THREE.BufferGeometry, places: { at: THREE.Vector3; across: THREE.Vector3; up: THREE.Vector3 }[], species: SprayName, options: { seed: number | string; fill?: number; far?: boolean }): Twig[] {
-  const { seed, fill = 1, far = false } = options, own = SPRAYS[species], card = own.leaf / (far ? own.boughShare : own.share), rng = random(`${seed}/twigs/${far}`), { position } = wood.attributes, points: THREE.Vector3[] = [], middle = new THREE.Vector3(), twigs: Twig[] = [];
+export function twigsOn(wood: THREE.BufferGeometry, places: { at: THREE.Vector3; across: THREE.Vector3; up: THREE.Vector3 }[], species: SprayName, options: { seed: number | string; fill?: number; far?: boolean; size?: number }): Twig[] {
+  const { seed, fill = 1, far = false, size = 1 } = options, own = SPRAYS[species], card = (size * own.leaf) / (far ? own.boughShare : own.share), rng = random(`${seed}/twigs/${far}`), { position } = wood.attributes, points: THREE.Vector3[] = [], middle = new THREE.Vector3(), twigs: Twig[] = [];
   for (let i = 0; i < position.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(position, i));
   const [a, b] = [new THREE.Vector3(), new THREE.Vector3()], corner = wood.index!;
   // Long branches have few corners, so points along their edges are added.

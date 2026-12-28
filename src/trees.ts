@@ -6,12 +6,12 @@ import type { SprayName } from "./sprays.ts";
 import { kindOf, unpack } from "./style.ts";
 import { islands } from "./wind.ts";
 
-export type TreePlan = { title: string; from: string; species: SprayName; family: string; /** How thick the crown is. */ fill?: number };
+export type TreePlan = { title: string; from: string; species: SprayName; family: string; /** How thick the crown is. */ fill?: number; /** Young trees carry smaller leaves: a factor on their size. */ leaf?: number };
 const wood = (name: string) => `greyhaven-trees.kit.${name}`, fruit = (name: string) => `village-garden.kit.${name}`;
 export const TREES: Record<string, TreePlan> = {
-  oak: { title: "Oak", from: wood("oak"), species: "oak", family: "Broadleaf trees" }, "oak-2": { title: "Oak, low and wide", from: wood("oak-2"), species: "oak", family: "Broadleaf trees" }, "oak-young": { title: "Young oak", from: wood("oak-young"), species: "oak", family: "Broadleaf trees" },
-  beech: { title: "Beech", from: wood("beech"), species: "beech", family: "Broadleaf trees" }, "beech-2": { title: "Beech, narrow", from: wood("beech-2"), species: "beech", family: "Broadleaf trees" }, "beech-young": { title: "Young beech", from: wood("beech-young"), species: "beech", family: "Broadleaf trees" },
-  birch: { title: "Birch", from: wood("birch"), species: "birch", family: "Broadleaf trees", fill: 0.62 }, "birch-3": { title: "Tall birch", from: wood("birch-3"), species: "birch", family: "Broadleaf trees", fill: 0.62 }, alder: { title: "Alder", from: wood("alder"), species: "alder", family: "Broadleaf trees", fill: 0.9 },
+  oak: { title: "Oak", from: wood("oak"), species: "oak", family: "Broadleaf trees" }, "oak-2": { title: "Oak, low and wide", from: wood("oak-2"), species: "oak", family: "Broadleaf trees" }, "oak-young": { title: "Young oak", from: wood("oak-young"), species: "oak", family: "Broadleaf trees", fill: 1.75, leaf: 0.88 },
+  beech: { title: "Beech", from: wood("beech"), species: "beech", family: "Broadleaf trees" }, "beech-2": { title: "Beech, narrow", from: wood("beech-2"), species: "beech", family: "Broadleaf trees" }, "beech-young": { title: "Young beech", from: wood("beech-young"), species: "beech", family: "Broadleaf trees", fill: 1.75, leaf: 0.88 },
+  birch: { title: "Birch", from: wood("birch"), species: "birch", family: "Broadleaf trees", fill: 0.62 }, "birch-3": { title: "Tall birch", from: wood("birch-3"), species: "birch", family: "Broadleaf trees", fill: 0.62 }, alder: { title: "Alder", from: wood("alder"), species: "alder", family: "Broadleaf trees", fill: 1.2 },
   apple: { title: "Apple", from: fruit("apple"), species: "apple", family: "Fruit trees" }, "apple-young": { title: "Young apple", from: fruit("apple-young"), species: "apple", family: "Fruit trees" }, pear: { title: "Pear", from: fruit("pear"), species: "plum", family: "Fruit trees" }, plum: { title: "Plum", from: fruit("plum"), species: "plum", family: "Fruit trees" },
 };
 /** Where the crown of a shipped tree is: the middle and the two sides of each of its large leaf cards. */
@@ -37,7 +37,7 @@ function crownOf(tree: THREE.Object3D) {
   });
   return places;
 }
-const LEVELS = [{ far: false, wood: 1, share: 1, size: 1 }, { far: true, wood: 0.48, share: 0.85, size: 1 }, { far: true, wood: 0.22, share: 0.42, size: 1 }];
+const LEVELS = [{ far: false, wood: 1, share: 1, size: 1 }, { far: false, wood: 0.48, share: 0.5, size: 1.24 }, { far: true, wood: 0.22, share: 0.42, size: 1 }];
 /** A bough is over a metre long. On a small or thin tree a few of them would look like giant leaves, so those keep fewer twigs instead. */
 const SMALL = [LEVELS[0], { far: false, wood: 0.55, share: 0.56, size: 1.2 }, { far: false, wood: 0.4, share: 0.36, size: 1.24 }];
 /** One level of a tree: its frame, thinner with the distance, and a crown of twigs or boughs. */
@@ -48,7 +48,7 @@ export function tree(shipped: THREE.Object3D, name: string, level: 0 | 1 | 2 = 0
   shipped.updateMatrixWorld(true); frame.updateMatrixWorld(true);
   shipped.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh && kindOf((mesh.material as THREE.Material).name) === "wood") { const g = unpack(mesh.geometry).applyMatrix4(mesh.matrixWorld); if (!largest || g.index!.count > largest.index!.count) largest = g; } });
   frame.traverse((o) => { const mesh = o as THREE.Mesh; if (!mesh.isMesh || kindOf((mesh.material as THREE.Material).name) === "crown") return; const part = new THREE.Mesh(unpack(mesh.geometry).applyMatrix4(mesh.matrixWorld), mesh.material); part.name = mesh.name || "wood"; made.add(part); });
-  const twigs: Twig[] = twigsOn(largest!, crownOf(shipped), plan.species, { seed: name, fill: plan.fill, far });
-  made.add(leaves({ species: plan.species, twigs, height, seed: name, far, share: kept, size }));
+  const twigs: Twig[] = twigsOn(largest!, crownOf(shipped), plan.species, { seed: name, fill: plan.fill, far, size: plan.leaf });
+  made.add(leaves({ species: plan.species, twigs, height, seed: name, far, share: kept, size: size * (plan.leaf ?? 1) }));
   return made;
 }

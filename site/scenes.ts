@@ -263,7 +263,7 @@ const planting: ShowScene = {
     const water = new THREE.Mesh(new THREE.CircleGeometry(64, 96).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ name: "water", color: season === "winter" ? "#93a9b4" : "#1d2f2a", roughness: season === "winter" ? 0.35 : 0.04, metalness: 0, transparent: true, opacity: season === "winter" ? 0.95 : 0.82 }));
     water.receiveShadow = true;
     const open = plan.filter((p) => !(/^tree\./.test(p.key) && Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) < 15));
-    scene.add(water, await stand(stage, open, eye, breeze, wearing), instances(wood, await prototypes(stage, wood.map((p) => p.key), breeze, wearing, "lod1")));
+    scene.add(water, await stand(stage, open, eye, breeze, wearing, 1.4), instances(wood, await prototypes(stage, wood.map((p) => p.key), breeze, wearing, "lod1")));
     if (map === "none") { // Grass is as high as the place allows: thin on dry slopes, tall by the water.
       const lush = (x: number, z: number, y: number) => { if (y < 0.04 || Math.hypot(x, z) > 25) return 0; const site = survey(host, x, z, conditions); return site ? (0.62 + 0.38 * Math.min(1, site.moisture * 2)) * (0.68 + 0.32 * site.light) * (site.normal.y < 0.8 ? 0.8 : 1) : 0; }, close = (x: number, z: number) => Math.hypot(x + 1, z - 6) < 11.5;
       const fine = [4, 5, 6].map((n) => breeze.attach(sward({ seed: n, season, size: 1.7, blades: 640, joints: 1, breadth: 1.7, height: 0.4 }), grassWind(0.36), 0.5)), broad = [7, 8].map((n) => breeze.attach(sward({ seed: n, season, size: 2.3, blades: 210, joints: 1, breadth: 2.8, height: 0.4 }), grassWind(0.36), 0.5));

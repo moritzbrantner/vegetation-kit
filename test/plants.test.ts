@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { boughs, bush, BUSHES, carpet, cell, cellAt, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, SPRAY_MATERIAL, SPRAYS, sward, thickness, tree as leafyTree, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
+import { boughs, bush, BUSHES, carpet, cell, cellAt, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, SPRAY_MATERIAL, SPRAYS, sward, thickness, tree as leafyTree, TREES, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
 
 const wall = () => new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 0.4).translate(0, 1, 0)), host = new Host(wall());
 const climbers = new Map<string, Climber>();
@@ -237,14 +237,17 @@ test("a crown grows on its wood, with leaves of true size at every level", () =>
   const wood = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 6, 8, 12).translate(0, 3, 0), new THREE.MeshStandardMaterial({ name: "Greyhaven_Trees_Bark" })), cards = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ name: "Greyhaven_Trees_Leaves" })), position: number[] = [], uv: number[] = [], index: number[] = [];
   for (let k = 0; k < 24; k++) { const a = k * 2.4, x = Math.cos(a) * 0.9, z = Math.sin(a) * 0.9, y = 3.5 + k * 0.1; position.push(x - 0.6, y - 0.6, z, x + 0.6, y - 0.6, z, x + 0.6, y + 0.6, z, x - 0.6, y + 0.6, z); uv.push(0, 1, 0.25, 1, 0.25, 0.5, 0, 0.5); index.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); }
   cards.geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3)); cards.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); cards.geometry.setIndex(index);
-  const shipped = new THREE.Group().add(wood, cards), counts = ([0, 1, 2] as const).map((level) => {
-    const made = leafyTree(shipped, "beech", level), lengths = leafLengths(made).filter((l) => l.species === "beech");
-    expect(lengths.length).toBeGreaterThan(10);
-    for (const { metres } of lengths) { expect(metres).toBeGreaterThanOrEqual(0.05); expect(metres).toBeLessThanOrEqual(0.1); }
-    let names = ""; made.traverse((o) => { if ((o as THREE.Mesh).isMesh) names += ((o as THREE.Mesh).material as THREE.Material).name; }); expect(names).toContain("Bark"); expect(names).not.toContain("Trees_Leaves");
-    return lengths.length;
-  });
-  expect(counts[0]).toBeGreaterThan(counts[1]); expect(counts[1]).toBeGreaterThan(counts[2]);
+  const shipped = new THREE.Group().add(wood, cards);
+  for (const [name, plan] of Object.entries(TREES)) {
+    const own = SPRAYS[plan.species], counts = ([0, 1, 2] as const).map((level) => {
+      const made = leafyTree(shipped, name, level), lengths = leafLengths(made).filter((l) => l.species === plan.species);
+      expect(lengths.length).toBeGreaterThan(10);
+      for (const { metres } of lengths) { expect(metres).toBeGreaterThanOrEqual(own.range[0]); expect(metres).toBeLessThanOrEqual(own.range[1]); }
+      let names = ""; made.traverse((o) => { if ((o as THREE.Mesh).isMesh) names += ((o as THREE.Mesh).material as THREE.Material).name; }); expect(names).toContain("Bark"); expect(names).not.toContain("Trees_Leaves");
+      return lengths.length;
+    });
+    expect(counts[0]).toBeGreaterThan(counts[1]); expect(counts[1]).toBeGreaterThan(counts[2]);
+  }
 });
 test("winter takes the leaves of a hazel and leaves its stems, and holly keeps its own", () => {
   const cards = (name: string, season: "summer" | "winter") => leafLengths(dress(bush(name, { seed: 1 }), { style: "natural", season, finishes: new Finishes(), key: `bush.${name}-1` })).length;
