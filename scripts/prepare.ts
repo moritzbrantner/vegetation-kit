@@ -229,7 +229,6 @@ await derived("greyhaven-deadwood", "greyhaven-deadwood.kit.log-oak", "Greyhaven
 await derived("shrine", "shrine.kit.arch", "shrine-stone", "stone", { cutout: false, scale: 1.1, inkColour: 0.4 });
 await derived("shrine", "shrine.kit.fallen-blocks", "shrine-stone-props", "stone", { cutout: false, inkColour: 0.4 });
 await derived("monuments", "monuments.kit.statue", (await materialOf("monuments", "monuments.kit.statue"))[0], "stone", { cutout: false, scale: 1.1, inkColour: 0.4 });
-await derived("monuments", "monuments.kit.broken-column", "monument-ruin", "stone", { cutout: false, scale: 1.1, inkColour: 0.4 });
 await derived("limestone-rocks", "limestone-rocks.kit.block-1", "limestone-rock", "stone", { cutout: false, scale: 1.1, inkColour: 0.4 });
 async function materialOf(source: string, key: string) { const o = await bundle(source), e = o.entries.find((x) => x.key === key)!; return (JSON.parse(await readFile(join(o.directory, e.path), "utf8")).materials as { name: string }[]).map((m) => m.name); }
 
