@@ -118,7 +118,7 @@ function island(radius: number, depth: number, height: (x: number, z: number) =>
 const styles: ShowScene = {
   id: "styles", title: "Four styles, four seasons",
   text: "One tree, one bush, herbs and two grown climbers. A style rebuilds shapes as well as colours: storybook has no cut-out leaves at all, ink adds a drawn contour. Seasons work in every style.",
-  mood: "day", ground: "concrete", haze: 0.012, duration: 24, camera: { position: [0.5, 7.2, 16.4], target: [0, 2.5, -0.4], fov: 33.5 },
+  mood: "day", ground: "concrete", haze: 0.012, duration: 24, camera: { position: [0.6, 9.6, 23], target: [0, 3.35, -0.4], fov: 30 },
   controls: [{ key: "view", label: "Compare", type: "choice", value: "styles", options: [{ value: "styles", label: "Four styles" }, { value: "seasons", label: "Four seasons" }, { value: "one", label: "One look" }] }, styleControl, seasonControl("summer"), windControl],
   async build(stage, values) {
     const view = text(values, "view"), own = look(values), breeze = new Breeze({ strength: number(values, "wind") }), scene = new THREE.Group();
@@ -139,8 +139,8 @@ const styles: ShowScene = {
       plot.add(instances([...plan, ...set2], from));
       if (SEASONS[season].litter && style !== "storybook") plot.add(wear(wrap(litter(new Host(land, { sun: SUN }), { count: SEASONS[season].litter * 7, seed: 2 })), { ...wearing, season: "summer" }));
       // Two by two, the back row on a step.
-      if (looks.length === 1) { plot.scale.setScalar(1.75); plot.position.y = 1.05; } else plot.position.set((i % 2 ? 1 : -1) * 2.95, i < 2 ? 3.2 : 0.66, i < 2 ? -3.2 : 2.4);
-      if (looks.length > 1 && i < 2) { const step = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, 2.54, 96), new THREE.MeshStandardMaterial({ name: "plinth", color: "#8f8a80", roughness: 0.85 })); step.position.copy(plot.position); step.position.y = 1.27; scene.add(step); }
+      if (looks.length === 1) { plot.scale.setScalar(1.75); plot.position.y = 1.05; } else plot.position.set((i % 2 ? 1 : -1) * 2.95, i < 2 ? 4.5 : 0.66, i < 2 ? -3.2 : 2.4);
+      if (looks.length > 1 && i < 2) { const step = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.55, 3.84, 96), new THREE.MeshStandardMaterial({ name: "plinth", color: "#8f8a80", roughness: 0.85 })); step.position.copy(plot.position); step.position.y = 1.92; scene.add(step); }
       scene.add(plot);
     }));
     return { object: scene, sample: (time) => breeze.sample(time), set: (v) => breeze.set({ strength: number(v, "wind") }), facts: () => ({ "Back row, then front": looks.map(([style, season]) => (view === "seasons" ? season : STYLES[style].title)).join(", "), ...(view === "one" ? { About: STYLES[own.style].note } : {}) }), dispose: () => dispose(scene, breeze) };
@@ -199,10 +199,12 @@ const planting: ShowScene = {
     scene.add(wear(land.mesh, wearing));
     const water = new THREE.Mesh(new THREE.CircleGeometry(64, 96).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ name: "water", color: season === "winter" ? "#93a9b4" : "#1d2f2a", roughness: season === "winter" ? 0.35 : 0.04, metalness: 0, transparent: true, opacity: season === "winter" ? 0.95 : 0.82 }));
     water.receiveShadow = true;
-    scene.add(water, await stand(stage, plan, eye, breeze, wearing), instances(wood, await prototypes(stage, wood.map((p) => p.key), breeze, wearing, "lod1")));
+    const open = plan.filter((p) => !(/trees/.test(p.key) && Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) < 15));
+    scene.add(water, await stand(stage, open, eye, breeze, wearing), instances(wood, await prototypes(stage, wood.map((p) => p.key), breeze, wearing, "lod1")));
     if (map === "none") { // Grass is as high as the place allows: thin on dry slopes, tall by the water.
-      const patches = [4, 5, 6].map((n) => breeze.attach(sward({ seed: n, season, size: 1.9, blades: 190, joints: 2, breadth: 1.9, height: 0.34 }), grassWind(0.34), 0.5));
-      scene.add(carpet(host, patches, { seed, spacing: 1.35, area: [-23, -23, 23, 17], lush: (x, z, y) => { if (y < 0.04 || Math.hypot(x, z) > 23) return 0; const site = survey(host, x, z, conditions); return site ? (0.35 + 0.65 * Math.min(1, site.moisture * 2)) * (0.45 + 0.55 * site.light) * (site.normal.y < 0.8 ? 0.5 : 1) : 0; } }));
+      const lush = (x: number, z: number, y: number) => { if (y < 0.04 || Math.hypot(x, z) > 25) return 0; const site = survey(host, x, z, conditions); return site ? (0.62 + 0.38 * Math.min(1, site.moisture * 2)) * (0.68 + 0.32 * site.light) * (site.normal.y < 0.8 ? 0.8 : 1) : 0; }, close = (x: number, z: number) => Math.hypot(x - 1, z - 6) < 11.5;
+      const fine = [4, 5, 6].map((n) => breeze.attach(sward({ seed: n, season, size: 1.7, blades: 200, joints: 2, breadth: 1.7, height: 0.36 }), grassWind(0.36), 0.5)), broad = [7, 8].map((n) => breeze.attach(sward({ seed: n, season, size: 2.3, blades: 170, joints: 1, breadth: 3, height: 0.36 }), grassWind(0.36), 0.5));
+      scene.add(carpet(host, fine, { seed, spacing: 1.02, area: [-10.5, -5.5, 12.5, 17.5], lush: (x, z, y) => (close(x, z) ? lush(x, z, y) : 0) }), carpet(host, broad, { seed: seed + 1, spacing: 1.45, area: [-25, -25, 25, 17], lush: (x, z, y) => (close(x, z) ? 0 : lush(x, z, y)) }));
     }
     const counts = [...Map.groupBy(plan, (p) => members[p.member].title)].sort((a, b) => b[1].length - a[1].length).slice(0, 7);
     return { object: scene, sample: (time) => breeze.sample(time), facts: () => ({ Plants: plan.length, ...Object.fromEntries(counts.map(([title, list]) => [title, list.length])) }), dispose: () => dispose(scene, breeze) };
