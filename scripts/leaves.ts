@@ -198,4 +198,36 @@ export function shoot(canvas: Canvas, box: number[], leaves: Sprite[], rng: Rand
   strokes.sort((a, b) => a.z - b.z);
   strokes.forEach((s, i) => { const depth = i / Math.max(1, strokes.length - 1); lay(canvas, s.leaf, { ...s.stroke, shade: 0.72 + 0.38 * depth + rng.range(-0.05, 0.05) }, box); });
 }
+/**
+ * An open twig for the crown of a tree: a bent spine, a few long side shoots of unequal length, each with its own spray
+ * of leaves, and sky between them. A card that is filled to a smooth oval reads as one giant leaf from any distance.
+ */
+export function spray(canvas: Canvas, box: number[], leaves: Sprite[], rng: Random, options: { size: number; tint?: number[]; stem?: number[]; shoots?: number; full?: number }) {
+  const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, { size, stem = [0.3, 0.26, 0.22], shoots = 9, full = 1 } = options, pad = w * 0.015;
+  type Line = { points: [number, number][]; order: number };
+  const lines: Line[] = [], grow = (from: [number, number], angle: number, length: number, order: number) => {
+    const points: [number, number][] = [from], bend = rng.range(-0.5, 0.5) - Math.sin(angle) * 0.35, steps = 7;
+    let a = angle; for (let k = 1; k <= steps; k++) { a += bend / steps + rng.range(-0.07, 0.07); const [x, y] = points[k - 1], nx = x + (Math.sin(a) * length) / steps, ny = y - (Math.cos(a) * length) / steps, room = w * size * 0.45; points.push([Math.min(x1 - room, Math.max(x0 + room, nx)), Math.min(y1 - 2, Math.max(y0 + room, ny))]); }
+    const line = { points, order }; lines.push(line); return line;
+  };
+  const spine = grow([x0 + w * 0.5, y1 - 2], rng.range(-0.1, 0.1), h * 0.8, 0), start = rng.int(0, 1);
+  for (let k = 0; k < shoots; k++) {
+    const t = 0.16 + (0.76 * (k + rng.range(0, 0.7))) / shoots, side = (k + start) % 2 ? 1 : -1, wide = Math.sin(Math.PI * (0.24 + 0.62 * t));
+    const line = grow(spine.points[Math.min(7, Math.round(t * 7))], side * rng.range(0.7, 1.15) * (1.2 - t * 0.6), w * 0.5 * wide * rng.pick([0.62, 0.85, 1, 1.12]), 1);
+    if (rng() < 0.7) { const [a, b] = [line.points[3], line.points[4]]; grow(a, Math.atan2(b[0] - a[0], -(b[1] - a[1])) + (rng() < 0.5 ? -1 : 1) * rng.range(0.5, 0.8), w * 0.24 * wide * rng.range(0.7, 1.1), 2); }
+  }
+  for (const { points, order } of lines) twig(canvas, points, w * [0.01, 0.006, 0.004][order], w * 0.0028, stem, box);
+  const strokes: { stroke: Stroke; leaf: Sprite; z: number }[] = [];
+  for (const { points, order } of lines) {
+    const long = points.slice(1).reduce((n, p, k) => n + Math.hypot(p[0] - points[k][0], p[1] - points[k][1]), 0), own = Math.max(3, Math.round((long / (w * size)) * 2.5 * full)), first = [0.42, 0.24, 0.16][order];
+    for (let k = 0; k <= own; k++) {
+      const f = (first + (1 - first) * (k / own)) * (points.length - 1), i = Math.min(points.length - 2, Math.floor(f)), [a, b] = [points[i], points[i + 1]], x = a[0] + (b[0] - a[0]) * (f - i), y = a[1] + (b[1] - a[1]) * (f - i);
+      const last = k === own, angle = Math.atan2(b[0] - a[0], -(b[1] - a[1])) + (last ? rng.range(-0.25, 0.25) : (k % 2 ? 1 : -1) * rng.range(0.55, 1.2)), length = w * size * rng.range(0.72, 1.14), tip = [x + Math.sin(angle) * length, y - Math.cos(angle) * length];
+      if (tip[0] < x0 + pad || tip[0] > x1 - pad || tip[1] < y0 + pad || tip[1] > y1 - pad) continue;
+      strokes.push({ leaf: rng.pick(leaves), z: rng(), stroke: { x, y, angle, length, flip: rng() < 0.5, tilt: [rng.range(-0.45, 0.45), rng.range(-0.35, 0.45)], shadow: 0.5, tint: options.tint } });
+    }
+  }
+  strokes.sort((a, b) => a.z - b.z);
+  strokes.forEach((s, i) => { const depth = i / Math.max(1, strokes.length - 1); lay(canvas, s.leaf, { ...s.stroke, shade: 0.56 + 0.52 * depth + rng.range(-0.13, 0.13) }, box); });
+}
 export { random };

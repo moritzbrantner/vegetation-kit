@@ -112,13 +112,13 @@ function stems(climber: Climber, age: number, level: number) {
       ring.at.add(shift.addScaledVector(ring.out, Math.max(0, -shift.dot(ring.out))));
       ring.r = ring.r * 0.6 + (rings[k - 1].r + rings[k + 1].r) * 0.2;
     }
-    if (level > 0 || thick < 0.0055) rings = rings.filter((ring, k) => { if (k === 0 || k === rings.length - 1) return true; const a = rings[k - 1], b = rings[k + 1]; return k % (Math.max(level, 1) + 1) === 0 || ring.at.clone().sub(a.at).normalize().dot(b.at.clone().sub(ring.at).normalize()) < 0.8; });
+    if (level > 0 || thick < 0.0055) rings = rings.filter((ring, k) => { if (k === 0 || k === rings.length - 1) return true; const a = rings[k - 1], b = rings[k + 1]; return k % (Math.max(level, 1) + (thick < 0.0036 ? 2 : 1)) === 0 || ring.at.clone().sub(a.at).normalize().dot(b.at.clone().sub(ring.at).normalize()) < 0.8; });
     else if (thick > 0.01) {
       const curve = new THREE.CatmullRomCurve3(rings.map((r) => r.at), false, "centripetal"), fine: Ring[] = [];
       rings.forEach((ring, k) => { fine.push(ring); const next = rings[k + 1]; if (next) fine.push({ at: curve.getPoint((k + 0.5) / (rings.length - 1)), out: ring.out.clone().add(next.out).normalize(), r: (ring.r + next.r) / 2, along: (ring.along + next.along) / 2, free: (ring.free + next.free) / 2, phase: next.phase, born: next.born }); });
       rings = fine;
     }
-    const sides = Math.max(3, Math.round((thick > 0.03 ? 14 : thick > 0.012 ? 9 : thick > 0.005 ? 6 : thick > 0.0032 ? 4 : 3) / (1 + level * 0.6))), turns = Math.max(1, Math.round((thick * Math.PI * 2) / tile)), stretch = turns / Math.max(tile * turns, thick * Math.PI * 2);
+    const sides = Math.max(3, Math.round((thick > 0.03 ? 12 : thick > 0.012 ? 8 : thick > 0.005 ? 5 : 3) / (1 + level * 0.6))), turns = Math.max(1, Math.round((thick * Math.PI * 2) / tile)), stretch = turns / Math.max(tile * turns, thick * Math.PI * 2);
     const lobes = level === 0 && thick > 0.009 ? 1 : 0, offset = (id * 2.399) % 6.283, forward = new THREE.Vector3(), out = new THREE.Vector3(), across = new THREE.Vector3(), radial = new THREE.Vector3(), round = new THREE.Vector3(), at = new THREE.Vector3(), normal = new THREE.Vector3();
     rings.forEach((ring, k) => {
       const a = rings[Math.max(0, k - 1)].at, b = rings[Math.min(rings.length - 1, k + 1)].at, first = sheet.count;

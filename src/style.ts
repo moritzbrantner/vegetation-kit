@@ -233,7 +233,7 @@ function foliage(geometry: THREE.BufferGeometry, list: Card[], kind: Kind, sourc
       v.fromBufferAttribute(position, i);
       if (kind === "crown" && grown !== 1) { v.sub(card.centre).multiplyScalar(grown).add(card.centre); position.setXYZ(i, v.x, v.y, v.z); }
       // Crowns are lit as one round mass, painted ones most of all.
-      if (kind === "crown" && normal) { out.copy(card.centre).sub(middle).normalize(); v.fromBufferAttribute(normal, i); if (v.dot(out) < 0) v.negate(); v.lerp(out, style === "painterly" ? 0.7 : 0.5).normalize(); normal.setXYZ(i, v.x, v.y, v.z); }
+      if (kind === "crown" && normal) { out.copy(card.centre).sub(middle).normalize(); out.y += 0.45; out.normalize(); v.fromBufferAttribute(normal, i); if (v.dot(out) < 0) v.negate(); v.lerp(out, style === "painterly" ? 0.7 : 0.5).normalize(); normal.setXYZ(i, v.x, v.y, v.z); }
       // Blades that stand upright still take their light from the sky, as the ground around them does.
       if (kind === "herb" && normal) { v.fromBufferAttribute(normal, i); if (v.y < 0) v.negate(); v.lerp(out.set(0, 1, 0), 0.68).normalize(); normal.setXYZ(i, v.x, v.y, v.z); }
       colour.splice(i * 4, 3, factor[0], factor[1], factor[2]);
@@ -253,7 +253,7 @@ function foliage(geometry: THREE.BufferGeometry, list: Card[], kind: Kind, sourc
   return mesh;
 }
 /** Drop vertices that no triangle uses. */
-function compact(geometry: THREE.BufferGeometry) {
+export function compact(geometry: THREE.BufferGeometry) {
   const index = geometry.index!, used = new Map<number, number>(), next = new Array<number>(index.count);
   for (let i = 0; i < index.count; i++) { const v = index.getX(i); let to = used.get(v); if (to === undefined) used.set(v, to = used.size); next[i] = to; }
   if (used.size === geometry.attributes.position.count) return geometry;
@@ -264,6 +264,7 @@ function compact(geometry: THREE.BufferGeometry) {
 }
 
 /** Bark, stone and coats. */
+const GROUND: Record<string, RGB> = { "vegetation-ground": [0.33, 0.4, 0.13], "vegetation-soil": [0.36, 0.2, 0.11] };
 function solid(geometry: THREE.BufferGeometry, source: THREE.MeshStandardMaterial, kind: Kind, mesh: THREE.Mesh, options: DressOptions): THREE.Mesh[] {
   const { style, season, finishes } = options, own = (finishes.find(style, source.name) ?? source).clone(), { position, normal, color } = geometry.attributes, winter = SEASONS[season].snow > 0;
   own.vertexColors = source.vertexColors || Boolean(color);
@@ -277,6 +278,11 @@ function solid(geometry: THREE.BufferGeometry, source: THREE.MeshStandardMateria
   geometry.deleteAttribute("color_1");
   if (style !== "natural") { own.normalMap = null; own.roughnessMap = null; own.roughness = 1; }
   const name = mesh.name;
+  const plainGround = style === "storybook" && GROUND[source.name];
+  if (plainGround) { // Earth and turf are one calm colour, so that the shapes on them speak.
+    own.map = null; own.color.setRGB(...plainGround);
+    const made = new THREE.Mesh(geometry, own); made.name = name; return [made];
+  }
   if (style === "storybook") {
     const flat = geometry.index ? geometry.toNonIndexed() : geometry;
     if (kind !== "coat") { flat.deleteAttribute("tangent"); flat.computeVertexNormals(); }

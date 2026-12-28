@@ -94,45 +94,54 @@ const growth: ShowScene = {
   },
 };
 
-/** The earth under a cut-out piece of land. */
-function sod(radius: number, depth: number) {
-  const wall = new THREE.CylinderGeometry(radius, radius * 0.93, depth, 96, 5, true), { position, uv } = wall.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const a = Math.atan2(position.getZ(i), position.getX(i)), y = position.getY(i), top = y > depth * 0.49, k = top ? 1 : 1 + 0.035 * Math.sin(a * 9 + y * 5) + 0.03 * Math.sin(a * 23 - y * 11);
-    position.setXYZ(i, position.getX(i) * k, y - depth / 2 - 0.02, position.getZ(i) * k); uv.setXY(i, (a * radius) / 1.3, y / 1.3);
+/** A round piece of land with the earth under it. Turf and earth share the corners of the rim. */
+function island(radius: number, depth: number, height: (x: number, z: number) => number, material: string, tint: [number, number, number]) {
+  const around = 120, rings = 22, position: number[] = [], normal: number[] = [], uv: number[] = [], colour: number[] = [], index: number[] = [], e = 0.02;
+  for (let j = 0; j <= rings; j++) for (let i = 0; i <= around; i++) {
+    const a = (i / around) * Math.PI * 2, r = (j / rings) * radius, x = Math.cos(a) * r, z = Math.sin(a) * r, n = new THREE.Vector3(height(x - e, z) - height(x + e, z), e * 2, height(x, z - e) - height(x, z + e)).normalize(), k = 0.86 + 0.2 * hash(Math.round(x * 1.6), Math.round(z * 1.6)) * 0.6;
+    position.push(x, height(x, z), z); normal.push(...n.toArray()); uv.push(x / 2.4, z / 2.4); colour.push(tint[0] * k, tint[1] * k, tint[2] * k);
+    if (i && j) { const p = j * (around + 1) + i, q = p - around - 1; index.push(q - 1, q, p, q - 1, p, p - 1); }
+  }
+  const turf = new THREE.BufferGeometry();
+  for (const [name, list, size] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", colour, 3]] as const) turf.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+  turf.setIndex(index);
+  const land = new THREE.Mesh(turf, new THREE.MeshStandardMaterial({ name: material, vertexColors: true, roughness: 0.95 })), wall = new THREE.CylinderGeometry(radius, radius, depth, around, 6, true), at = wall.attributes.position;
+  for (let i = 0; i < at.count; i++) {
+    const a = Math.atan2(at.getZ(i), at.getX(i)), t = 0.5 - at.getY(i) / depth, x = Math.cos(a) * radius, z = Math.sin(a) * radius, k = 1 - 0.1 * t * t + (0.03 * Math.sin(a * 9 + t * 4) + 0.022 * Math.sin(a * 23 - t * 9)) * Math.min(1, t * 4);
+    at.setXYZ(i, x * k, height(x, z) * (1 - t) - depth * t, z * k); wall.attributes.uv.setXY(i, (a * radius) / 1.3, (t * depth) / 1.3);
   }
   wall.computeVertexNormals();
-  const mesh = new THREE.Mesh(wall, new THREE.MeshStandardMaterial({ name: "vegetation-soil", color: "#b59a80", roughness: 1 }));
-  mesh.name = "sod";
-  return mesh;
+  const earth = new THREE.Mesh(wall, new THREE.MeshStandardMaterial({ name: "vegetation-soil", color: "#b59a80", roughness: 1 }));
+  land.name = "ground"; earth.name = "sod";
+  return { land, earth };
 }
 const styles: ShowScene = {
   id: "styles", title: "Four styles, four seasons",
   text: "One tree, one bush, herbs and two grown climbers. A style rebuilds shapes as well as colours: storybook has no cut-out leaves at all, ink adds a drawn contour. Seasons work in every style.",
-  mood: "studio", ground: "concrete", duration: 24, camera: { position: [1.2, 6.6, 15.5], target: [0, 1.55, -0.6], fov: 34 },
+  mood: "studio", ground: "concrete", duration: 24, camera: { position: [0.6, 7.4, 15.2], target: [0, 2.55, -0.4], fov: 31 },
   controls: [{ key: "view", label: "Compare", type: "choice", value: "styles", options: [{ value: "styles", label: "Four styles" }, { value: "seasons", label: "Four seasons" }, { value: "one", label: "One look" }] }, styleControl, seasonControl("summer"), windControl],
   async build(stage, values) {
     const view = text(values, "view"), own = look(values), breeze = new Breeze({ strength: number(values, "wind") }), scene = new THREE.Group();
     const looks: [Style, Season][] = view === "styles" ? (Object.keys(STYLES) as Style[]).map((s) => [s, own.season]) : view === "seasons" ? (Object.keys(SEASONS) as Season[]).map((s) => [own.style, s]) : [[own.style, own.season]];
     await Promise.all(looks.map(async ([style, season], i) => {
-      const set = await finishes(stage, style, ["climbers", "stone", "ground", "scans", "trees", "bushes", "old-growth"]), wearing = { style, season, finishes: set, seed: 3 }, island = new THREE.Group();
-      const walls = await Promise.all([place(stage, { key: "village-garden.kit.wall-dry.segment", at: [0.35, 0, -0.35], turn: 0.08 }), place(stage, { key: "village-garden.kit.wall-dry.end", at: [1.55, 0, -0.45], turn: 0.08 }), place(stage, { key: "greyhaven-old-growth.kit.boulder-mossy", at: [-1.35, 0, 1.05], turn: 0.6, scale: 0.9 })]);
-      const host = new Host(walls, { sun: SUN }), vines = [climb(host, "island", { species: "ivy", near: [-0.2, 0, 0.1], radius: 0.9, roots: 1, vigour: 0.62 }, 4), climb(host, "island", { species: "creeper", near: [1.4, 0, 0], radius: 0.8, roots: 1, vigour: 0.5 }, 9)];
-      island.add(...walls.map((w) => wear(w, wearing)), climbers(vines, breeze, wearing), wear(wrap(coat(host, "moss", { amount: 0.4, floor: 0, detail: 0.08 })), wearing));
-      if (SEASONS[season].snow) island.add(wear(wrap(coat(host, "snow", { amount: 0.95 })), wearing));
-      const land = floor(5.2, season, style, (x, z) => 0.03 - Math.max(0, Math.hypot(x, z) - 2.2) * 0.12 + Math.sin(x * 2) * 0.02), keys = stage.kit.pieces.map((p) => p.key);
-      island.add(wear(land.mesh, wearing), wear(sod(2.6, 0.62), wearing));
-      const grown = new Host([land.mesh, ...walls], { sun: SUN }), patches = [1, 2, 3].map((n) => breeze.attach(sward({ seed: n, season, style, size: 0.95, blades: 220, height: 0.24 }), grassWind(0.24), 0.5));
-      island.add(carpet(grown, patches, { seed: 4, spacing: 0.62, area: [-2.3, -2.3, 2.3, 2.3], lush: (x, z, y) => (Math.hypot(x, z) > 2.2 || y > 0.12 ? 0 : 0.95) }));
+      const set = await finishes(stage, style, ["climbers", "stone", "ground", "scans", "trees", "bushes", "old-growth"]), wearing = { style, season, finishes: set, seed: 3 }, plot = new THREE.Group();
+      const walls = await Promise.all([place(stage, { key: "shrine.kit.pillar-broken", at: [0.95, 0, -0.35], turn: 0.5 }), place(stage, { key: "shrine.kit.fallen-blocks", at: [-0.75, 0, 1], turn: 0.5, scale: 0.72 })]);
+      const host = new Host(walls, { sun: SUN }), vines = [climb(host, "island", { species: "ivy", near: [0.6, 0, 0.1], radius: 0.9, roots: 2, vigour: 0.62 }, 4), climb(host, "island", { species: "creeper", near: [-0.6, 0, 1.2], radius: 0.9, roots: 1, vigour: 0.4 }, 9)];
+      plot.add(...walls.map((w) => wear(w, wearing)), climbers(vines, breeze, wearing), wear(wrap(coat(host, "moss", { amount: 0.4, floor: 0, detail: 0.08 })), wearing));
+      if (SEASONS[season].snow) plot.add(wear(wrap(coat(host, "snow", { amount: 0.95 })), wearing));
+      const winter = SEASONS[season].snow > 0 && style !== "ink", { land, earth } = island(2.6, 0.66, (x, z) => 0.03 - Math.max(0, Math.hypot(x, z) - 2.2) * 0.12 + Math.sin(x * 2) * 0.02, winter ? "vegetation-snow" : style === "ink" ? "vegetation-soil" : "vegetation-ground", winter || style === "ink" ? [0.97, 0.98, 1] : season === "autumn" ? [0.86, 0.72, 0.42] : [0.66, 0.78, 0.44]), keys = stage.kit.pieces.map((p) => p.key);
+      plot.add(wear(land, wearing), wear(earth, wearing));
+      const grown = new Host([land, ...walls], { sun: SUN }), patches = [1, 2, 3].map((n) => breeze.attach(sward({ seed: n, season, style, size: 0.95, blades: 220, height: 0.24 }), grassWind(0.24), 0.5));
+      plot.add(carpet(grown, patches, { seed: 4, spacing: 0.62, area: [-2.3, -2.3, 2.3, 2.3], lush: (x, z, y) => (Math.hypot(x, z) > 2.2 || y > 0.12 ? 0 : 0.95) }));
       const plan = plant(grown, { seed: 6, members: community(keys, (r) => ["Ferns", "Dandelions and dock"].includes(r.title)), area: [-2.3, -2.3, 2.3, 2.3], density: 0.55, moisture: 0.12, water: -1, keepOut: (x, z, y) => y > 0.3 || Math.hypot(x, z) > 2.3 });
-      const set2 = [["village-garden.kit.apple-young", -1.1, -0.9, 0.4, 1], ["woodland-bushes.kit.holly-1", 1.7, -1.5, 0, 0.75], ["greyhaven-meadow.kit.flowers-mixed", 0.5, 1.35, 0.3, 0.8]].map(([key, x, z, turn, scale]) => ({ member: 0, key: String(key), position: [Number(x), 0.02, Number(z)] as [number, number, number], normal: [0, 1, 0] as [number, number, number], turn: Number(turn), scale: Number(scale), suits: 1 }));
+      const set2 = [["village-garden.kit.apple-young", -1.1, -0.9, 0.4, 1], ["woodland-bushes.kit.holly-1", 1.75, 0.75, 0, 0.62], ["greyhaven-meadow.kit.flowers-mixed", 0.5, 1.35, 0.3, 0.8]].map(([key, x, z, turn, scale]) => ({ member: 0, key: String(key), position: [Number(x), 0.02, Number(z)] as [number, number, number], normal: [0, 1, 0] as [number, number, number], turn: Number(turn), scale: Number(scale), suits: 1 }));
       const from = await prototypes(stage, [...plan, ...set2].map((p) => p.key), breeze, wearing);
-      island.add(instances([...plan, ...set2], from));
-      if (SEASONS[season].litter && style !== "storybook") island.add(wear(wrap(litter(new Host(land.mesh, { sun: SUN }), { count: SEASONS[season].litter * 7, seed: 2 })), { ...wearing, season: "summer" }));
+      plot.add(instances([...plan, ...set2], from));
+      if (SEASONS[season].litter && style !== "storybook") plot.add(wear(wrap(litter(new Host(land, { sun: SUN }), { count: SEASONS[season].litter * 7, seed: 2 })), { ...wearing, season: "summer" }));
       // Two by two, the back row on a step.
-      if (looks.length === 1) { island.scale.setScalar(1.75); island.position.y = 1.05; } else island.position.set((i % 2 ? 1 : -1) * 2.95, i < 2 ? 2.5 : 0.62, i < 2 ? -3.6 : 2.4);
-      if (looks.length > 1 && i < 2) { const step = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 2.85, 1.9, 96), new THREE.MeshStandardMaterial({ name: "plinth", color: "#8f8a80", roughness: 0.85 })); step.position.copy(island.position); step.position.y = 0.94; scene.add(step); }
-      scene.add(island);
+      if (looks.length === 1) { plot.scale.setScalar(1.75); plot.position.y = 1.05; } else plot.position.set((i % 2 ? 1 : -1) * 2.95, i < 2 ? 3.2 : 0.66, i < 2 ? -3.2 : 2.4);
+      if (looks.length > 1 && i < 2) { const step = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, 2.54, 96), new THREE.MeshStandardMaterial({ name: "plinth", color: "#8f8a80", roughness: 0.85 })); step.position.copy(plot.position); step.position.y = 1.27; scene.add(step); }
+      scene.add(plot);
     }));
     return { object: scene, sample: (time) => breeze.sample(time), set: (v) => breeze.set({ strength: number(v, "wind") }), facts: () => ({ "Back row, then front": looks.map(([style, season]) => (view === "seasons" ? season : STYLES[style].title)).join(", "), ...(view === "one" ? { About: STYLES[own.style].note } : {}) }), dispose: () => dispose(scene, breeze) };
   },
@@ -169,10 +178,11 @@ const wind: ShowScene = {
   },
 };
 
+const eye = [-5.5, 6.4, 19.5] as const;
 const planting: ShowScene = {
   id: "planting", title: "Who grows where",
   text: "Every species looks for the slope, light and moisture it likes and keeps its distance. Trees settle first and shade the rest. Raise the moisture and the reeds climb the bank, or lay a map over the ground to see what the plants see.",
-  mood: "day", duration: 24, haze: 0.009, ground: "none", camera: { position: [-5.5, 6.4, 19.5], target: [0.4, 1.2, -1], fov: 40 },
+  mood: "day", duration: 24, haze: 0.009, ground: "none", camera: { position: [...eye], target: [0.4, 1.2, -1], fov: 40 },
   controls: [{ key: "moisture", label: "Moisture", type: "range", min: -1, max: 1, step: 0.1, value: 0 }, { key: "light", label: "Light", type: "range", min: -1, max: 1, step: 0.1, value: 0 }, { key: "density", label: "Density", type: "range", min: 0.2, max: 1.4, step: 0.1, value: 1 }, seasonControl("summer"), { key: "map", label: "Lay over the ground", type: "choice", value: "none", options: [{ value: "none", label: "Nothing" }, { value: "moisture", label: "Moisture" }, { value: "light", label: "Light" }, { value: "slope", label: "Slope" }] }, { key: "seed", label: "Seed", type: "seed", value: 3 }],
   async build(stage, values) {
     const seed = number(values, "seed"), season = text(values, "season") as Season, map = text(values, "map"), breeze = new Breeze({ strength: 0.35 }), wearing = { style: "natural" as const, season, finishes: await finishes(stage, "natural", ["climbers", "ground", "scans", "trees", "bushes"]) }, scene = new THREE.Group();
@@ -189,7 +199,7 @@ const planting: ShowScene = {
     scene.add(wear(land.mesh, wearing));
     const water = new THREE.Mesh(new THREE.CircleGeometry(64, 96).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ name: "water", color: season === "winter" ? "#93a9b4" : "#1d2f2a", roughness: season === "winter" ? 0.35 : 0.04, metalness: 0, transparent: true, opacity: season === "winter" ? 0.95 : 0.82 }));
     water.receiveShadow = true;
-    scene.add(water, instances(plan, await prototypes(stage, plan.map((p) => p.key), breeze, wearing)), instances(wood, await prototypes(stage, wood.map((p) => p.key), breeze, wearing, "lod1")));
+    scene.add(water, ...await Promise.all((["lod0", "lod1"] as const).map(async (level) => { const part = plan.filter((p) => (Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) < (/trees/.test(p.key) ? 24 : /bushes/.test(p.key) ? 16 : 9)) === (level === "lod0")); return instances(part, await prototypes(stage, part.map((p) => p.key), breeze, wearing, level)); })), instances(wood, await prototypes(stage, wood.map((p) => p.key), breeze, wearing, "lod1")));
     if (map === "none") { // Grass is as high as the place allows: thin on dry slopes, tall by the water.
       const patches = [4, 5, 6].map((n) => breeze.attach(sward({ seed: n, season, size: 1.9, blades: 190, joints: 2, breadth: 1.9, height: 0.34 }), grassWind(0.34), 0.5));
       scene.add(carpet(host, patches, { seed, spacing: 1.35, area: [-23, -23, 23, 17], lush: (x, z, y) => { if (y < 0.04 || Math.hypot(x, z) > 23) return 0; const site = survey(host, x, z, conditions); return site ? (0.35 + 0.65 * Math.min(1, site.moisture * 2)) * (0.45 + 0.55 * site.light) * (site.normal.y < 0.8 ? 0.5 : 1) : 0; } }));

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { carpet, cell, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, sward, thickness, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
+import { carpet, cell, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, sward, thin, thickness, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
 
 const wall = () => new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 0.4).translate(0, 1, 0)), host = new Host(wall());
 const climbers = new Map<string, Climber>();
@@ -196,4 +196,15 @@ test("dressing reads packed and interleaved files as well as plain ones", () => 
     const bounds = new THREE.Box3().setFromObject(dress(big, { style, season: "winter", finishes: new Finishes() }));
     expect(bounds.max.x).toBeGreaterThan(1.99); expect(bounds.max.x).toBeLessThan(2.05);
   }
+});
+
+test("a light level keeps some blades whole and drops the rest", () => {
+  const near = new THREE.Group().add(sward({ seed: 3, blades: 200 })), far = thin(near, 0.3, 2), count = (o: THREE.Object3D) => { let n = 0; o.traverse((m) => { const mesh = m as THREE.Mesh; if (mesh.isMesh) n += mesh.geometry.index!.count / 3; }); return n; };
+  expect(count(near)).toBe(200 * 5);
+  expect(count(far) % 5).toBe(0);
+  expect(count(far) / count(near)).toBeGreaterThan(0.18);
+  expect(count(far) / count(near)).toBeLessThan(0.42);
+  const a = new THREE.Box3().setFromObject(near), b = new THREE.Box3().setFromObject(far);
+  expect(b.max.y).toBeLessThanOrEqual(a.max.y + 1e-6);
+  expect(count(thin(near, 0.3, 2))).toBe(count(far));
 });

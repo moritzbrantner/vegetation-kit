@@ -62,7 +62,7 @@ export function windOf(key: string, object: THREE.Object3D): FoliageWind | undef
 export async function prototypes(stage: Stage, keys: Iterable<string>, breeze: Breeze, options: DressOptions, level = "lod0") {
   const made = new Map<string, THREE.Object3D>();
   await Promise.all([...new Set(keys)].map(async (key) => {
-    const { scene } = await stage.load(key, level), wind = windOf(key, scene), dressed = dress(scene, { ...options, key });
+    const has = stage.kit.pieces.find((p) => p.key === key)?.files.some((f) => f.level === level), { scene } = await stage.load(key, has ? level : "lod0"), wind = windOf(key, scene), dressed = dress(scene, { ...options, key });
     made.set(key, wind ? breeze.attach(dressed, wind, options.style === "natural" ? 0.6 : 0.35) : dressed);
   }));
   return (key: string) => made.get(key)!;
@@ -110,7 +110,7 @@ export async function glade(stage: Stage, breeze: Breeze, options: DressOptions 
   for (const { level, list } of rows) group.add(instances(list, await prototypes(stage, list.map((p) => p.key), breeze, options, level)));
   if (!(style === "ink" && winter)) {
     const near = 7.6, lush = (x: number, z: number) => (keepOut?.(x, z) ? 0 : (1 - smooth(0.12, 0.6, way(x, z))) * (1 - smooth(grass - 3, grass, Math.hypot(x, z))) * (winter ? 0.75 : 1)), from = (x: number, z: number) => Math.hypot(x - focus[0], z - focus[1]);
-    const fine = [1, 2, 3].map((n) => breeze.attach(sward({ seed: n, season, style, blades: 270 }), grassWind(0.3), 0.5)), broad = [4, 5].map((n) => breeze.attach(sward({ seed: n, season, style, size: 1.7, blades: 170, joints: 2, breadth: 1.9 }), grassWind(0.3), 0.5));
+    const fine = [1, 2, 3].map((n) => breeze.attach(sward({ seed: n, season, style, blades: 270, joints: 2 }), grassWind(0.3), 0.5)), broad = [4, 5].map((n) => breeze.attach(sward({ seed: n, season, style, size: 1.7, blades: 170, joints: 2, breadth: 1.9 }), grassWind(0.3), 0.5));
     group.add(carpet(host, fine, { seed, spacing: 0.92, area: [focus[0] - near, focus[1] - near, focus[0] + near, focus[1] + near], lush: (x, z) => (from(x, z) < near ? lush(x, z) : 0) }));
     group.add(carpet(host, broad, { seed: seed + 1, spacing: 1.3, area: [-grass, -grass, grass, grass], lush: (x, z) => (from(x, z) > near - 0.4 ? lush(x, z) : 0) }));
   }
