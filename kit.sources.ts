@@ -11,7 +11,7 @@ const some = (prefix: string, names: string) => names.split(" ").map((n) => `${p
 
 export const sources: Source[] = [
   // Texture sets and scanned herbs made by scripts/prepare.ts.
-  { name: "scans", url: `${own}/scans.tar`, sha256: "1dff2f14bed941afbefbbd3d5b9f80865248860fb95b082d52e2482363b1c7ff", license: "CC0-1.0", credit: "Moritz Brantner, from ambientCG and Poly Haven scans (CC0)" },
+  { name: "scans", url: `${own}/scans.tar`, sha256: "95d157a88aae4040a9d770b8a5af18fa633c795b4bfff0abd9bc75016a1f157f", license: "CC0-1.0", credit: "Moritz Brantner, from ambientCG and Poly Haven scans (CC0)" },
   kept("greyhaven-trees", "894cb77711a80f2177f48f960d2928a39064840e684045fa83287697ba9740fd", "bark by Quaternius (CC0)", { family: { "dead-oak": "Bare trees", "": "Broadleaf trees" }, publish: some("greyhaven-trees", "alder alder-2 beech beech-2 beech-young beech-young-2 birch birch-3 dead-oak-2 dead-oak-3 oak oak-2 oak-3 oak-young sapling") }),
   kept("greyhaven-old-growth", "657a79ce2411fb474debff2a51301c3f22a059c0e687c05144f76b74e584a99d", "bark by Quaternius and scans by Poly Haven (CC0)", { family: { ancient: "Ancient trees", roots: "Roots and wood", branches: "Roots and wood", fern: "Ferns", "": "Mossy stones" }, publish: "*" }),
   kept("greyhaven-pines", "18023c8f334d61a61811f3db6945f950c7639eec61bb67c11cc667706c0e2ff6", "bark by Quaternius and twigs by Poly Haven (CC0)", { family: "Conifers", publish: some("greyhaven-pines", "needle-litter pine-sapling scots-pine silver-fir-giant spruce spruce-young") }),
