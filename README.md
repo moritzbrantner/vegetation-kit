@@ -22,7 +22,7 @@ Plants that find their own way. Climbers grow over any triangle mesh, moss and s
 | --- | --- |
 | Natural | Scanned leaves and bark with relief. Light shines through leaves. |
 | Storybook | No cut-out cards at all. Leaves become solid folded shapes and faceted clumps in three tones. |
-| Painterly | Gouache strokes, larger dabs, warm lights and cool shadows, crowns lit as one round mass. |
+| Painterly | Broad gouache strokes, larger leaves, and dabs of ochre, green and blue side by side. Crowns are lit as one round mass. |
 | Ink | Pen lines and hatching over pale washes, with a drawn contour. |
 
 Spring brings young leaves and blossom, autumn turns and thins the leaves, winter bares the trees and lays snow. Evergreens stay green.
@@ -74,6 +74,7 @@ scene.add(coat(host, "moss", { amount: 0.5 }));
 - `loadFinishes(styles, groups, load)` reads the texture sets. `dress(object, { style, season, finishes })` dresses any shipped plant or stone. `dressClimber` does the same for a grown one.
 - `new Breeze(wind).attach(object, treeWind(height))` moves it. Call `breeze.sample(time)` each frame.
 - `sward({ seed, season, style })` makes a square of grass and `carpet(host, squares, { seed, area, spacing })` lays it over the ground.
+- `thin(herb, 0.3)` and `boughs(tree)` make light levels for the distance that keep blades and branches whole.
 - `plant(host, { members, area, seed })` returns a plan and `instances(plan, prototype)` shows it.
 
 Nothing here needs a browser. The kit itself is baked with the same calls in [`kit.config.ts`](kit.config.ts).
@@ -103,7 +104,9 @@ The texture sets are made by `bun scripts/prepare.ts` from downloads that are pi
 - A climber knows the host and itself. Two climbers on one host do not avoid each other.
 - Moss and snow are shells over the surface. They do not fall off and they do not fill gaps between stones.
 - The season of a scanned herb is a change of colour and number. It does not grow new shapes.
-- Trees come from asset-tooling and are made of leaf cards. They look best from about five metres.
+- Trees come from asset-tooling and are made of leaf cards. They look best from about five metres. Far crowns still look a little clumped.
+- The second level of the trees under `greyhaven-trees` comes as it was released. Reduction pulled some of its thin branches into broad shards. `boughs` makes a clean one, and the `styled.` trees already use it.
+- The kit is about 175 MB. Climbers have up to 240,000 triangles each and take most of it. A scene of the showcase loads between 45 and 90 MB.
 - Planting looks at the ground below each plant. It does not simulate years of competition.
 
 ## Licences

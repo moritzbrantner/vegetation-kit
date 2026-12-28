@@ -22,11 +22,11 @@ function attachment(climber: Climber, host?: string) {
 function coarse({ attributes: { position }, index }: THREE.BufferGeometry) {
   return { vertices: Array.from({ length: position.count }, (_, i) => [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1000) / 1000)), triangles: Array.from({ length: index!.count / 3 }, (_, i) => [0, 1, 2].map((k) => index!.getX(i * 3 + k))) };
 }
-/** Round a shape to what an eye can tell apart: half a millimetre, half a degree, half a texel, one step of a screen colour. It packs to about half. */
+/** Round a shape to what an eye can tell apart: half a millimetre, a quarter of a degree, half a texel, one step of a screen colour. It packs to about half. */
 function rounded<T extends THREE.Object3D>(object: T): T {
   object.traverse((o) => {
     const geometry = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
-    for (const [name, steps] of [["position", 1024], ["normal", 64], ["uv", 1024]] as const) {
+    for (const [name, steps] of [["position", 1024], ["normal", 256], ["uv", 1024]] as const) {
       const a = geometry?.getAttribute(name);
       if (a?.array instanceof Float32Array && !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) a.array.forEach((v, i) => { a.array[i] = Math.round(v * steps) / steps; });
     }
