@@ -403,8 +403,22 @@ type Shape = [number, number][];
 /** Right half outlines from stalk to tip, in units of the leaf's length. */
 const SHAPES: Record<string, Shape> = {
   ivy: [[0.1, -0.08], [0.46, 0.08], [0.24, 0.32], [0.3, 0.58], [0.1, 0.62]], heart: [[0.2, -0.1], [0.42, 0.12], [0.36, 0.45], [0.14, 0.78]], oval: [[0.16, 0.08], [0.3, 0.36], [0.24, 0.66]], blade: [[0.09, 0.3], [0.05, 0.75]],
-  frond: [[0.05, 0.1], [0.2, 0.14], [0.08, 0.24], [0.22, 0.32], [0.08, 0.42], [0.18, 0.52], [0.06, 0.6], [0.12, 0.7], [0.03, 0.78]],
 };
+/** A fern frond: a stalk that arches over, with pairs of leaflets that are longest below the middle. */
+function frond(facets: Facets, base: THREE.Vector3, aim: THREE.Vector3, normal: THREE.Vector3, length: number, colour: RGB, wind: [number, number, number]) {
+  const side = new THREE.Vector3().crossVectors(aim, normal).normalize(), up = new THREE.Vector3().crossVectors(side, aim).normalize(), pairs = 9, stalk = scale(mix(colour, rgb("#6b5a2a"), 0.45), 0.8);
+  const along = (t: number) => base.clone().addScaledVector(aim, length * t * (1 - 0.12 * t)).addScaledVector(up, -length * 0.3 * t * t), w = (t: number): [number, number, number] => [wind[0], t * 0.8, wind[2]];
+  for (let i = 0; i < 4; i++) { const t = i / 4, u = (i + 1) / 4, a = along(t), b = along(u), wide = length * 0.012 * (1.2 - t); facets.triangle(a.clone().addScaledVector(side, -wide), a.clone().addScaledVector(side, wide), b, stalk, [w(t), w(t), w(u)]); }
+  for (let i = 0; i < pairs; i++) {
+    const t = 0.16 + (i / (pairs - 1)) * 0.8, reach = length * 0.27 * Math.sin(Math.PI * Math.min(1, 0.3 + (1 - t) * 0.62)) * (1.08 - t * 0.8), foot = along(t), ahead = along(Math.min(1, t + 0.05)).sub(foot).normalize(), broad = (length * 0.8 / pairs) * 0.42 * (1.15 - t * 0.45);
+    for (const s of [-1, 1]) {
+      const way = side.clone().multiplyScalar(s).addScaledVector(ahead, 0.34).addScaledVector(up, -0.16).normalize(), tip = foot.clone().addScaledVector(way, reach), belly = foot.clone().addScaledVector(way, reach * 0.4), front = belly.clone().addScaledVector(ahead, broad), back = belly.clone().addScaledVector(ahead, -broad), shade = s > 0 ? scale(colour, 1.1) : [colour[0] * 0.78, colour[1] * 0.82, colour[2] * 0.95] as RGB, mark = facets.normal.length;
+      if (s > 0) { facets.triangle(foot, back, front, shade, [w(t)]); facets.triangle(front, back, tip, shade, [w(t)]); } else { facets.triangle(foot, front, back, shade, [w(t)]); facets.triangle(front, tip, back, shade, [w(t)]); }
+      facets.flatten(mark);
+    }
+  }
+  const last = along(0.95), end = along(1.08), wide = length * 0.03; facets.triangle(last.clone().addScaledVector(side, -wide), last.clone().addScaledVector(side, wide), end, colour, [w(1)]);
+}
 /** One leaf creased along its middle: two halves in two tones. */
 function folded(facets: Facets, shape: string, base: THREE.Vector3, aim: THREE.Vector3, normal: THREE.Vector3, length: number, colour: RGB, wind: [number, number, number], bend = 0.18, wide = 1) {
   const side = new THREE.Vector3().crossVectors(aim, normal).normalize(), points = SHAPES[shape] ?? SHAPES.oval;
@@ -436,9 +450,10 @@ function storybookFoliage(crown: { cards: Card[]; geometry: THREE.BufferGeometry
         const count = fern || broad ? 1 : card.size > 0.35 ? 4 : 1;
         for (let k = 0; k < count; k++) {
           const turn = rng.range(-0.35, 0.35), way = aim.clone().add(new THREE.Vector3(Math.sin(turn * 9) * 0.28, 0, Math.cos(turn * 11) * 0.28)).normalize(), foot = count > 1 ? base.clone().add(new THREE.Vector3(rng.range(-0.5, 0.5), 0, rng.range(-0.5, 0.5)).multiplyScalar(card.size * 0.4)) : base, normal = new THREE.Vector3(way.x, 0.25 - way.y * 0.1, way.z).addScaledVector(new THREE.Vector3(rng.range(-1, 1), 0.4, rng.range(-1, 1)), 0.6).projectOnPlane(way).normalize();
-          folded(leaves, fern ? "frond" : broad ? "oval" : "blade", foot, way, normal, far * rng.range(0.75, 1.05), scale(c, rng.range(0.85, 1.2)), card.wind, 0.25, fern ? 1.15 : broad ? 1 : 1);
+          const long = far * rng.range(0.75, 1.05), hue = scale(c, rng.range(0.85, 1.2));
+          if (fern) frond(leaves, foot, way, normal, long, hue, card.wind); else folded(leaves, broad ? "oval" : "blade", foot, way, normal, long, hue, card.wind, 0.25);
         }
-        if (card.flower && season !== "winter" && (card.chance * 9.1) % 1 < 0.75) bloomHead(leaves, tip, card.size * 0.14 + 0.025, grade(card.flower, "storybook", card.chance), card.wind, rng);
+        if (card.flower && !fern && season !== "winter" && (card.chance * 9.1) % 1 < 0.75) bloomHead(leaves, tip, card.size * 0.14 + 0.025, grade(card.flower, "storybook", card.chance), card.wind, rng);
       }
       continue;
     }
