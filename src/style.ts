@@ -105,13 +105,17 @@ function cards(geometry: THREE.BufferGeometry, material: string, finishes: Finis
 /** Colours a style makes of a natural one. */
 function grade(c: RGB, style: Style, chance: number): RGB {
   const l = bright(c);
-  if (style === "painterly") { const k = 0.82 + 0.42 * ((chance * 17.7) % 1), warm = smooth(0.03, 0.2, l); return scale(mix(mix(c, [l * 0.55, l * 0.95, l * 1.5], 0.32 * (1 - warm)), [c[0] * 1.35 + 0.02, c[1] * 1.16, c[2] * 0.75], warm * 0.75), k * 1.12); }
+  if (style === "painterly") { // Dabs of ochre, green and blue lie side by side, as gouache is laid.
+    const k = 0.7 + 0.66 * ((chance * 17.7) % 1), warm = smooth(0.03, 0.2, l), dab = (chance * 41.3) % 1;
+    c = mix(c, dab < 0.3 ? [l * 1.75, l * 1.05, l * 0.25] : dab < 0.55 ? [l * 0.35, l * 1.0, l * 1.45] : [l * 0.7, l * 1.25, l * 0.4], 0.42);
+    return scale(mix(mix(c, [l * 0.55, l * 0.95, l * 1.5], 0.32 * (1 - warm)), [c[0] * 1.35 + 0.02, c[1] * 1.16, c[2] * 0.75], warm * 0.75), k * 1.2);
+  }
   if (style === "ink") { const top = Math.max(c[0], c[1], c[2], 0.001), pure: RGB = [c[0] / top, c[1] / top, c[2] / top], strength = 0.5 + 0.22 * ((chance * 11.3) % 1); return scale(mix([0.94, 0.9, 0.82], mix(pure, [1, 1, 1], 0.24), strength), 0.72 + 0.34 * smooth(0, 0.18, l)); }
   if (style === "storybook") { const s = c[0] > c[1] ? 1.34 : 1.14; return [Math.max(0, l + (c[0] - l) * s) * 1.08, Math.max(0, l + (c[1] - l) * s) * 1.08, Math.max(0.35 * l, l + (c[2] - l) * s) * 1.08]; }
   return c;
 }
 
-export type DressOptions = { style: Style; season: Season; finishes: Finishes; seed?: number | string; evergreen?: boolean; /** Key or name that tells the species, for its autumn colours. */ key?: string };
+export type DressOptions = { style: Style; season: Season; finishes: Finishes; seed?: number | string; evergreen?: boolean; /** Storybook shapes for the distance. */ coarse?: boolean; /** Key or name that tells the species, for its autumn colours. */ key?: string };
 const paint = (values: number[], size: number) => (values.every((v) => v <= 1) && size === 4 ? new THREE.BufferAttribute(Uint8Array.from(values, (v) => Math.round(Math.max(0, v) * 255)), 4, true) : new THREE.Float32BufferAttribute(size === 4 ? values.filter((_, i) => i % 4 < 3) : values, 3));
 
 /** Files may pack several attributes into one array or into small integers. Work needs plain ones. */
@@ -138,7 +142,7 @@ function lump(geometry: THREE.BufferGeometry, middle: THREE.Vector3, seed: strin
 }
 
 /** Shipped crowns are few large cards. Each becomes several small twigs around the same place, turned every way, so that a leaf has its true size and the crown has depth. */
-function twigs(geometry: THREE.BufferGeometry, side: number, seed: string): THREE.BufferGeometry {
+function twigs(geometry: THREE.BufferGeometry, side: number, seed: string, bush?: THREE.Vector3): THREE.BufferGeometry {
   const { position, uv } = geometry.attributes, own = islands(geometry), index = geometry.index, corner = (k: number) => (index ? index.getX(k) : k), first = new Map<number, number>(), all = new Map<number, number[]>(), rng = random(`${seed}/twigs`);
   for (let k = 0; k < (index?.count ?? position.count); k += 3) if (!first.has(own[corner(k)])) first.set(own[corner(k)], k);
   for (let i = 0; i < position.count; i++) { const list = all.get(own[i]); if (list) list.push(i); else all.set(own[i], [i]); }
@@ -156,13 +160,21 @@ function twigs(geometry: THREE.BufferGeometry, side: number, seed: string): THRE
     a.fromBufferAttribute(position, i); b.fromBufferAttribute(position, j).sub(a); c.fromBufferAttribute(position, l).sub(a);
     // How the picture lies on the card: one vector along each side of its cell.
     across.copy(b).multiplyScalar(dv2).addScaledVector(c, -dv1).multiplyScalar((u1 - u0) / area); up.copy(c).multiplyScalar(du1).addScaledVector(b, -du2).multiplyScalar((v1 - v0) / area); normal.crossVectors(across, up).normalize();
-    const long = Math.sqrt(across.length() * up.length()), pieces = Math.min(7, Math.max(1, Math.round((long / side) ** 2 * 0.95))), small = pieces === 1 ? 1 : Math.min(1, (side / long) * 1.08);
+    const long = Math.sqrt(across.length() * up.length()), pieces = Math.min(7, Math.max(bush ? 2 : 1, Math.round((long / side) ** 2 * 0.95))), small = pieces === 1 ? 1 : Math.min(1, (side / long) * 1.08);
     const mean = names.map((name) => { const from = geometry.attributes[name], m = Array.from({ length: from.itemSize }, (_, q) => list.reduce((t, v) => t + from.getComponent(v, q), 0) / list.length); return m; });
     for (let q = 0; q < pieces; q++) {
       const loose = pieces > 1 ? 1 : 0, size = small * (loose ? rng.range(0.82, 1.2) : 1);
       spin.setFromAxisAngle(normal, loose * rng.range(-0.75, 0.75)); turn.setFromAxisAngle(x.copy(across).normalize(), loose * rng.range(-0.8, 0.8)).multiply(spin); spin.setFromAxisAngle(y.copy(up).normalize(), loose * rng.range(-0.9, 0.9)); turn.premultiply(spin);
       x.copy(across).applyQuaternion(turn).multiplyScalar(size); y.copy(up).applyQuaternion(turn).multiplyScalar(size); n.crossVectors(x, y).normalize();
+      const bristle = bush && q % 2 === 1;
       const away = loose * (1 - small) * 0.55; p.copy(centre).addScaledVector(across, rng.range(-1, 1) * away).addScaledVector(up, rng.range(-1, 1) * away).addScaledVector(normal, rng.range(-0.22, 0.22) * loose * long * (1 - small));
+      if (bristle) { // Every other twig of a bush points out of it, so that its outline is made of shoots.
+        const long = y.length(), wide = x.length();
+        n.copy(p).sub(bush).setY((p.y - bush.y) * 0.6).normalize();
+        y.copy(n).add(x.set(rng.range(-0.6, 0.6), rng.range(0.35, 1), rng.range(-0.6, 0.6))).normalize();
+        p.addScaledVector(n, long * rng.range(0.02, 0.24));
+        x.crossVectors(y, n.set(rng.range(-1, 1), rng.range(-0.4, 0.4), rng.range(-1, 1))).normalize().multiplyScalar(wide); y.multiplyScalar(long); n.crossVectors(x, y).normalize();
+      }
       const light = rng.range(0.84, 1.14);
       for (const [cx, cy] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) names.forEach((name, m) => {
         const to = out.get(name)!;
@@ -197,12 +209,12 @@ export function dress(object: THREE.Object3D, options: DressOptions): THREE.Grou
       if (shrub) lump(geometry, shrub.getCenter(new THREE.Vector3()), `${key}/${seed}`, !/^Leaves_Core/.test(source.name));
       if (/^Leaves_Core/.test(source.name)) { // The dark filling inside a bush.
         if (!evergreen && season === "winter") return;
-        const core = new THREE.Mesh(geometry, source.clone()); core.name = mesh.name;
+        const middle = shrub?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3(), core = new THREE.Mesh(geometry.translate(-middle.x, 0, -middle.z).scale(0.82, 0.88, 0.82).translate(middle.x, 0, middle.z), source.clone()); core.name = mesh.name;
         if (style === "ink") (core.material as THREE.MeshStandardMaterial).color.set("#8f8a78"); else if (style !== "natural") (core.material as THREE.MeshStandardMaterial).color.setRGB(1.6, 1.5, 1.6);
         result.add(core); return;
       }
       const broad = kind === "crown" && !/needle|pine|spruce|fir|juniper|yew/i.test(`${key} ${source.name}`) && (style === "natural" || style === "ink");
-      if (broad) geometry = twigs(geometry, shrub ? 0.46 : 0.86, `${key}/${seed}`);
+      if (broad) geometry = twigs(geometry, shrub ? 0.46 : 0.86, `${key}/${seed}`, shrub?.getCenter(new THREE.Vector3()));
       const list = cards(geometry, source.name, finishes, `${seed}/${mesh.name}`);
       if (style === "storybook") { crown.push({ cards: list, geometry, name: source.name }); return; }
       const made = foliage(geometry, list, kind, source, options, evergreen, palette);
@@ -227,8 +239,9 @@ function foliage(geometry: THREE.BufferGeometry, list: Card[], kind: Kind, sourc
     const wilt = kind === "herb" && !evergreen ? { evergreen: false, palette: ["#8f7a40", "#7d6733", "#9c8850"] } : { evergreen, palette };
     let c = seasonal(card.colour, season, kind === "herb" && season === "autumn" ? card.chance * 0.5 + 0.5 : card.chance, { ...wilt, up: Math.abs(card.normal.y) * (kind === "herb" ? 0.32 : 0.8) });
     if (kind === "herb" && season === "autumn") c = mix(card.colour, c, 0.55);
+    if (kind === "crown") c = scale(c, evergreen ? 1.2 : season === "summer" ? 1.45 : 1.15);
     c = grade(c, style, card.chance);
-    const factor: RGB = style === "ink" ? c : [c[0] / Math.max(0.02, card.texture[0]), c[1] / Math.max(0.02, card.texture[1]), c[2] / Math.max(0.02, card.texture[2])], grown = (style === "painterly" ? 1.2 : 1) * (kind === "crown" && !evergreen ? now.size : 1);
+    const factor: RGB = style === "ink" ? c : [c[0] / Math.max(0.02, card.texture[0]), c[1] / Math.max(0.02, card.texture[1]), c[2] / Math.max(0.02, card.texture[2])], grown = (style === "painterly" ? 1.5 : 1) * (kind === "crown" && !evergreen ? now.size : 1);
     for (const i of card.vertices) {
       v.fromBufferAttribute(position, i);
       if (kind === "crown" && grown !== 1) { v.sub(card.centre).multiplyScalar(grown).add(card.centre); position.setXYZ(i, v.x, v.y, v.z); }
@@ -265,6 +278,7 @@ export function compact(geometry: THREE.BufferGeometry) {
 
 /** Bark, stone and coats. */
 const GROUND: Record<string, RGB> = { "vegetation-ground": [0.33, 0.4, 0.13], "vegetation-soil": [0.36, 0.2, 0.11] };
+const COAT: Record<string, RGB> = { "vegetation-moss": [0.2, 0.36, 0.05], "vegetation-snow": [0.86, 0.9, 0.98] };
 function solid(geometry: THREE.BufferGeometry, source: THREE.MeshStandardMaterial, kind: Kind, mesh: THREE.Mesh, options: DressOptions): THREE.Mesh[] {
   const { style, season, finishes } = options, own = (finishes.find(style, source.name) ?? source).clone(), { position, normal, color } = geometry.attributes, winter = SEASONS[season].snow > 0;
   own.vertexColors = source.vertexColors || Boolean(color);
@@ -283,6 +297,8 @@ function solid(geometry: THREE.BufferGeometry, source: THREE.MeshStandardMateria
     own.map = null; own.color.setRGB(...plainGround);
     const made = new THREE.Mesh(geometry, own); made.name = name; return [made];
   }
+  const felt = style === "storybook" && kind === "coat" && COAT[source.name];
+  if (felt) { own.map = null; own.color.setRGB(...felt); const made = new THREE.Mesh(geometry, own); made.name = name; return [made]; }
   if (style === "storybook") {
     const flat = geometry.index ? geometry.toNonIndexed() : geometry;
     if (kind !== "coat") { flat.deleteAttribute("tangent"); flat.computeVertexNormals(); }
@@ -383,12 +399,12 @@ const SUN = new THREE.Vector3(0.5, 0.78, 0.38).normalize();
 function tone(c: RGB, light: number): RGB {
   if (light > 0.55) return mix(scale(c, 1.35), [Math.max(c[0], c[1] * 0.92) * 1.4, c[1] * 1.4, c[2] * 1.2], 0.35);
   if (light > 0.05) return c;
-  return [c[0] * 0.46, c[1] * 0.56, c[2] * 0.86 + 0.012];
+  return [c[0] * 0.5, c[1] * 0.64, c[2] * 0.95 + 0.014];
 }
-const ball = new THREE.IcosahedronGeometry(1, 2);
+const ball = new THREE.IcosahedronGeometry(1, 2), pebble = new THREE.IcosahedronGeometry(1, 1);
 /** A chunky mass through a set of points: the support function of the points, softened and cut into facets. */
-function clump(facets: Facets, points: THREE.Vector3[], colour: RGB, wind: [number, number, number], rng: Random, leaves: Facets, leafSize: number, snow = false) {
-  const centre = points.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / points.length), rays: THREE.Vector3[] = [], known = new Map<string, number>(), corner: number[] = [], at = ball.attributes.position;
+function clump(facets: Facets, points: THREE.Vector3[], colour: RGB, wind: [number, number, number], rng: Random, leaves: Facets, leafSize: number, snow = false, coarse = false) {
+  const centre = points.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / points.length), rays: THREE.Vector3[] = [], known = new Map<string, number>(), corner: number[] = [], at = (coarse ? pebble : ball).attributes.position;
   let spread = 0; for (const p of points) spread += p.distanceTo(centre) / points.length;
   for (let i = 0; i < at.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(at, i), key = v.toArray().map((x) => x.toFixed(3)).join(); let id = known.get(key); if (id === undefined) known.set(key, id = rays.push(v.normalize()) - 1); corner.push(id); }
   const reach = rays.map((d) => { let far = 0; for (const p of points) far = Math.max(far, (p.x - centre.x) * d.x + (p.y - centre.y) * d.y + (p.z - centre.z) * d.z); return (Math.min(far, spread * 1.7) * 0.72 + spread * 0.42) * (d.y < -0.35 ? 0.72 : 1) * rng.range(0.88, 1.1); });
@@ -398,7 +414,7 @@ function clump(facets: Facets, points: THREE.Vector3[], colour: RGB, wind: [numb
     facets.triangle(a, b, c, snow && n.y > 0.3 ? scale([0.88, 0.92, 1], rng.range(0.9, 1)) : scale(tone(colour, light + rng.range(-0.1, 0.1)), rng.range(0.93, 1.05)), [sway]);
   }
   // Single folded leaves break the outline.
-  for (let k = 0; k < 13; k++) {
+  for (let k = 0; k < (coarse ? 4 : 13); k++) {
     const i = rng.int(0, rays.length - 1), out = rays[i];
     if (out.y < -0.45) continue;
     const base = centre.clone().addScaledVector(out, reach[i] * 0.93), aim = out.clone().multiplyScalar(0.75).add(new THREE.Vector3(rng.range(-0.9, 0.9), rng.range(-0.75, 0.35), rng.range(-0.9, 0.9))).normalize(), normal = out.clone().addScaledVector(new THREE.Vector3(0, 1, 0), 0.7).projectOnPlane(aim).normalize();
@@ -479,7 +495,7 @@ function storybookFoliage(crown: { cards: Card[]; geometry: THREE.BufferGeometry
       // Berries and flowers on a few cards must not colour a whole clump.
       let colour = grade(seasonal(mix(mean, whole, 0.8), season, pick.chance, { evergreen, palette, up: 0 }), "storybook", pick.chance);
       if (bloom && rng() < 0.8) colour = rgb(rng.pick(["#f3b9cb", "#f7d3dc", "#eea3bd"]));
-      clump(body, points, scale(colour, rng.range(0.9, 1.12)), wind, rng, leaves, Math.min(0.42, cell * 0.34), now.snow > 0);
+      clump(body, points, scale(colour, rng.range(0.9, 1.12) * (evergreen ? 1.2 : season === "summer" ? 1.55 : 1.15)), wind, rng, leaves, Math.min(0.42, cell * 0.34), now.snow > 0, options.coarse);
     }
   }
   return [body, leaves].flatMap((f, i) => (f.position.length ? [f.mesh(i ? "folded-leaves" : "clumps", i === 1)] : []));

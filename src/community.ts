@@ -20,7 +20,7 @@ const rows: Row[] = [
   { title: "Bluebells", from: /forest-floor\.kit\.(bluebells|wood-anemone)/, layer: "herb", radius: 0.5, density: 16, scale: [0.65, 0.95], slope: gentle, light: [-1, 0, 0.45, 0.65], moisture: [0.25, 0.35, 0.65, 0.8], near: { tree: 1.1 }, patch: 5, lean: 1 },
   { title: "Meadow flowers", from: /meadow\.kit\.flowers/, layer: "herb", radius: 0.55, density: 34, scale: [0.6, 0.95], slope: gentle, light: [0.55, 0.72, 2, 3], moisture: [0.12, 0.22, 0.5, 0.62], patch: 6, lean: 0.8 },
   { title: "Dandelions and dock", from: /^scan\.(dandelion|dock|celandine|sorrel|periwinkle)-/, layer: "herb", radius: 0.16, density: 70, scale: [0.9, 1.4], slope: gentle, light: [0.3, 0.5, 2, 3], moisture: [0.2, 0.3, 0.62, 0.8], patch: 3, lean: 0.7 },
-  { title: "Tall grass", from: /meadow\.kit\.(grass-tall|grass-dry|grass-clump)/, layer: "cover", radius: 0.55, density: 90, scale: [0.45, 0.75], slope: steep, light: [0.4, 0.6, 2, 3], moisture: [-1, 0, 0.5, 0.66], lean: 0.8 },
+  { title: "Tall grass", from: /^scan\.wild-grass-/, layer: "cover", radius: 0.4, density: 90, scale: [1.7, 2.6], slope: steep, light: [0.4, 0.6, 2, 3], moisture: [-1, 0, 0.5, 0.66], lean: 0.8 },
   { title: "Grass", from: /^scan\.(wild-grass|grass)-/, layer: "cover", radius: 0.17, density: 420, scale: [0.9, 1.5], slope: steep, light: [0.15, 0.35, 2, 3], moisture: [0.05, 0.15, 0.75, 0.9], lean: 0.7 },
 ];
 /** The community out of whatever pieces are at hand. */

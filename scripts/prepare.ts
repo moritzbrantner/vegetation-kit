@@ -12,7 +12,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { defineKit, random, readGlb, type MadePiece } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import { sources } from "../kit.sources.ts";
-import { thin } from "../src/sward.ts";
+import { thin } from "../src/far.ts";
 import { ATLAS, CELLS, type CellName } from "../src/atlas.ts";
 import { windData, windWeights, grassWind } from "../src/wind.ts";
 import { Canvas, lay, leavesOf, neutral, petal, shoot, spray, type Sprite, twig } from "./leaves.ts";
@@ -55,10 +55,10 @@ async function finish(material: string, group: string, input: { colour: Pixels; 
   if (input.replaces !== false) entry.maps.natural = {
     colour: add(file("natural", "colour"), () => seal(colour.clone()), kind, 220),
     // Small herbs do with a small normal map, and bark on a tree with half of one.
-    ...(normal ? { normal: group === "scans" ? add(file("natural", "normal"), () => normal, "data", 230) : add(file("natural", "normal"), () => (/_Bark$/.test(material) ? half(normal) : normal), "normal") } : {}),
+    ...(normal ? { normal: add(file("natural", "normal"), () => (/_Bark$/.test(material) ? half(normal) : normal), "data", 245) } : {}),
     ...(rough ? { rough: add(file("natural", "rough"), () => rough, "data", 150) } : {}),
   };
-  entry.maps.painterly = { colour: add(file("painterly", "colour"), () => seal(painterly(colour, { radius: 5 * scale, cutout, seed: material.length, tile: input.tile })), kind) };
+  entry.maps.painterly = { colour: add(file("painterly", "colour"), () => half(seal(painterly(colour, { radius: 8 * scale, cutout, seed: material.length, tile: input.tile }))), kind) };
   entry.maps.ink = { colour: add(file("ink", "colour"), () => seal(ink(colour, { scale, cutout, seed: material.length, hatch: input.hatch, tile: input.tile, colour: input.inkColour, pen: input.pen })), kind) };
   // Only a few images are held at once, so a finish waits for its own files.
   await Promise.all(jobs);
@@ -299,7 +299,7 @@ async function scanned(): Promise<MadePiece[]> {
       }
       const wind = grassWind(plant.height);
       if (!solid) windWeights(model, { height: plant.height, seed: i + 1 });
-      pieces.push({ key: `scan.${plant.name}-${i + 1}`, title: `${plant.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} ${i + 1}`, family: plant.group, tags: plant.tags, model, license: "CC0-1.0", credit: `Poly Haven, ${plant.id}`, collision: "none", ...(solid || plant.name === "moss-sprig" ? {} : { levels: [{ model: thin(model, 0.32, i), distance: 7 }] }), ...(solid ? {} : { data: { wind: windData(wind) } }) });
+      pieces.push({ key: `scan.${plant.name}-${i + 1}`, title: `${plant.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} ${i + 1}`, family: plant.group, tags: plant.tags, model, license: "CC0-1.0", credit: `Poly Haven, ${plant.id}`, collision: "none", ...(solid || plant.name === "moss-sprig" ? {} : { levels: [{ model: thin(model, 0.24, i), distance: 7 }] }), ...(solid ? {} : { data: { wind: windData(wind) } }) });
     }
   }
   return pieces;

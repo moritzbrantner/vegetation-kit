@@ -5,8 +5,7 @@ import { cloud } from "./coat.ts";
 import { mix, rgb } from "./climber-mesh.ts";
 import type { Host } from "./host.ts";
 import { type Season, SEASONS } from "./season.ts";
-import { compact, type Style } from "./style.ts";
-import { islands } from "./wind.ts";
+import type { Style } from "./style.ts";
 
 export type SwardOptions = { seed?: number; /** Side of the patch in metres. */ size?: number; /** Blades on it. */ blades?: number; /** Height of the longest in metres. */ height?: number; /** Joints of a blade and how broad it is: fewer and broader for grass that is only seen from afar. */ joints?: number; breadth?: number; season?: Season; style?: Style };
 type RGB = [number, number, number];
@@ -73,24 +72,4 @@ export function carpet(host: Host, patches: THREE.Mesh[], options: CarpetOptions
   });
   group.name = "carpet";
   return group;
-}
-
-/** A light level of a plant made of many blades or leaves: some of them, each a little larger. Stalks stay. */
-export function thin<T extends THREE.Object3D>(object: T, share: number, seed = 1): T {
-  const made = object.clone(true) as T, rng = random(`${seed}/thin`);
-  made.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const geometry = mesh.geometry.clone(), { position } = geometry.attributes, own = islands(geometry), corner = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: position.count }, (_, i) => i);
-    const centre = new Map<number, THREE.Vector4>(), size = new Map<number, number>();
-    for (let i = 0; i < position.count; i++) { const c = centre.get(own[i]) ?? new THREE.Vector4(); c.x += position.getX(i); c.y += position.getY(i); c.z += position.getZ(i); c.w++; centre.set(own[i], c); }
-    for (let k = 0; k < corner.length; k += 3) size.set(own[corner[k]], (size.get(own[corner[k]]) ?? 0) + 1);
-    const usual = [...size.values()].sort((a, b) => a - b)[size.size >> 1], keep = new Set([...size].filter(([, n]) => rng() < share || n > usual * 4).map(([id]) => id)), grow = Math.min(1.7, share ** -0.4);
-    if (!keep.size) keep.add([...size.keys()][0]);
-    const index = corner.filter((_, k) => keep.has(own[corner[k - (k % 3)]]));
-    for (let i = 0; i < position.count; i++) if (keep.has(own[i]) && size.get(own[i])! <= usual * 4) { const c = centre.get(own[i])!; position.setXYZ(i, c.x / c.w + (position.getX(i) - c.x / c.w) * grow, position.getY(i), c.z / c.w + (position.getZ(i) - c.z / c.w) * grow); }
-    geometry.setIndex(index);
-    mesh.geometry = compact(geometry);
-  });
-  return made;
 }

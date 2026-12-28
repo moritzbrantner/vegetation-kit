@@ -10,5 +10,6 @@ export * from "./planting.ts";
 export * from "./season.ts";
 export * from "./species.ts";
 export * from "./style.ts";
+export * from "./far.ts";
 export * from "./sward.ts";
 export * from "./wind.ts";

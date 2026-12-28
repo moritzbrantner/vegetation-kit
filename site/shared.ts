@@ -1,7 +1,7 @@
 // What the scenes have in common: loading, dressing, one breeze.
 import type { Control, Stage, Values } from "@moritzbrantner/asset-kit-core/stage";
 import * as THREE from "three";
-import { Breeze, carpet, type Climber, climberWind, dress, type DressOptions, dressClimber, findRoots, Finishes, type FoliageWind, grassWind, ground, grow, Host, instances, type Plant, loadFinishes, type Placed, type Planted, SPECIES, type Season, SEASONS, type Style, STYLES, sward, treeWind, windWeights } from "../src/index.ts";
+import { boughs, Breeze, carpet, type Climber, climberWind, dress, type DressOptions, dressClimber, findRoots, Finishes, type FoliageWind, grassWind, ground, grow, Host, instances, type Plant, loadFinishes, type Placed, type Planted, SPECIES, type Season, SEASONS, type Style, STYLES, sward, treeWind, windWeights } from "../src/index.ts";
 
 /** Where the sun of the daylight sky stands, so growth and moss agree with the picture. */
 export const SUN = new THREE.Vector3(0.556, 0.74, 0.379).normalize();
@@ -47,7 +47,7 @@ export function climb(host: Host, id: string, plan: Planted, seed: number, age =
 }
 export function climbers(list: Climber[], breeze: Breeze, options: DressOptions & { age?: number }) {
   const group = new THREE.Group();
-  for (const climber of list) group.add(breeze.attach(dressClimber(climber, options), climberWind(4), options.style === "natural" ? 0.55 : 0.35));
+  for (const climber of list) group.add(breeze.attach(dressClimber(climber, { ...options, level: options.style === "ink" ? 1 : 0 }), climberWind(4), options.style === "natural" ? 0.55 : 0.35));
   return group;
 }
 /** Wind for a shipped plant by its size. Trees bring their own weights, small plants get them here. */
@@ -62,10 +62,16 @@ export function windOf(key: string, object: THREE.Object3D): FoliageWind | undef
 export async function prototypes(stage: Stage, keys: Iterable<string>, breeze: Breeze, options: DressOptions, level = "lod0") {
   const made = new Map<string, THREE.Object3D>();
   await Promise.all([...new Set(keys)].map(async (key) => {
-    const has = stage.kit.pieces.find((p) => p.key === key)?.files.some((f) => f.level === level), { scene } = await stage.load(key, has ? level : "lod0"), wind = windOf(key, scene), dressed = dress(scene, { ...options, key });
+    const tree = level !== "lod0" && /greyhaven-trees|village-garden/.test(key) && !/dead/.test(key), has = stage.kit.pieces.find((p) => p.key === key)?.files.some((f) => f.level === level), { scene } = await stage.load(key, has && !tree ? level : "lod0"), shape = tree ? boughs(scene, 0.48, (await stage.load(key, level)).scene) : scene, wind = windOf(key, shape), dressed = dress(shape, { ...options, key, coarse: level !== "lod0" });
     made.set(key, wind ? breeze.attach(dressed, wind, options.style === "natural" ? 0.6 : 0.35) : dressed);
   }));
   return (key: string) => made.get(key)!;
+}
+/** Plants of a plan: whole ones near the camera, light levels farther away. */
+export async function stand(stage: Stage, plan: Plant[], eye: readonly number[], breeze: Breeze, options: DressOptions, reach = 1) {
+  const group = new THREE.Group(), near = (p: Plant) => Math.hypot(p.position[0] - eye[0], p.position[2] - eye[2]) < reach * (/trees|garden/.test(p.key) ? 24 : /bushes/.test(p.key) ? 16 : 7);
+  await Promise.all(["lod0", "lod1"].map(async (level) => { const part = plan.filter((p) => near(p) === (level === "lod0")); if (part.length) group.add(instances(part, await prototypes(stage, part.map((p) => p.key), breeze, options, level))); }));
+  return group;
 }
 export const styleControl: Control = { key: "style", label: "Style", type: "choice", value: "natural", options: (Object.keys(STYLES) as Style[]).map((value) => ({ value, label: STYLES[value].title })) };
 export const seasonControl = (value: Season): Control => ({ key: "season", label: "Season", type: "choice", value, options: ["spring", "summer", "autumn", "winter"].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })) });
