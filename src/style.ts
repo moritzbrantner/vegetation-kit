@@ -492,7 +492,7 @@ function bloomHead(facets: Facets, at: THREE.Vector3, size: number, colour: RGB,
 
 /** A grown climber in any style and season. */
 export function dressClimber(climber: Climber, options: DressOptions & ClimberMeshOptions): THREE.Group {
-  const { style, season, finishes, age = climber.age, level = 0 } = options, solidLeaves = style === "storybook", plain = climberMesh(climber, { age, level, season, leaves: !solidLeaves });
+  const { style, season, finishes, age = climber.age, level = 0 } = options, solidLeaves = style === "storybook", plain = climberMesh(climber, { age, level: solidLeaves ? Math.min(2, level + 1) as 1 | 2 : level, season, leaves: !solidLeaves });
   const group = dress(plain, { ...options, key: climber.name });
   group.name = climber.name; group.userData = { ...plain.userData };
   for (const node of group.children) { const from = plain.children.find((c) => c.name === node.name); if (from) node.userData = { ...node.userData, ...from.userData }; }
@@ -507,11 +507,11 @@ export function dressClimber(climber: Climber, options: DressOptions & ClimberMe
     }
   }
   if (solidLeaves && climber.species.leaf) {
-    const { species } = climber, leaf = species.leaf!, now = SEASONS[season], facets = new Facets(), beads = new Facets(), rng = random(`${climber.seed}/solid`), share = (leaf.cell === "pinnate" || leaf.cell === "creeper" ? 0.62 : leaf.size[1] < 0.12 ? 0.34 : 0.5) / (level * 1.6 + 1), aim = new THREE.Vector3(), base = new THREE.Vector3(), shape = leaf.cell === "ivy" ? "ivy" : leaf.cell === "heart" ? "heart" : "oval";
+    const { species } = climber, leaf = species.leaf!, now = SEASONS[season], facets = new Facets(), beads = new Facets(), rng = random(`${climber.seed}/solid`), share = (leaf.cell === "pinnate" || leaf.cell === "creeper" ? 0.44 : leaf.size[1] < 0.12 ? 0.24 : 0.36) / (level * 1.6 + 1), aim = new THREE.Vector3(), base = new THREE.Vector3(), shape = leaf.cell === "ivy" ? "ivy" : leaf.cell === "heart" ? "heart" : "oval";
     for (const site of climber.leaves) {
       if (site.born >= age) break;
       if ((site.shade * 13.7) % 1 >= share || (species.autumn && (site.shade * 29.3) % 1 >= now.leaves)) continue;
-      const grown = 0.2 + 0.8 * smooth(0, 0.07, age - site.born), size = site.size * grown * (leaf.cell === "pinnate" ? 1.15 : 1.65) * (level ? 1.2 + level * 0.25 : 1);
+      const grown = 0.2 + 0.8 * smooth(0, 0.07, age - site.born), size = site.size * grown * (leaf.cell === "pinnate" ? 1.35 : 1.95) * (level ? 1.2 + level * 0.25 : 1);
       aim.subVectors(site.tip, site.base).normalize(); base.copy(site.foot).lerp(site.base, grown).addScaledVector(site.normal, 0.008 + size * 0.08);
       let c = leafColour(climber, site, age);
       if (species.autumn && now.turn > 0) c = mix(c, rgb(species.autumn[Math.floor(site.shade * species.autumn.length)]), Math.min(1, now.turn * 1.1 - (1 - site.light) * 0.35));
