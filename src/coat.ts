@@ -40,10 +40,10 @@ function tessellate(host: Host, size: number, keep: (a: THREE.Vector3, b: THREE.
 }
 
 const rules = {
-  moss: { thick: 0.024, detail: 0.055, tile: 0.7, soften: 2 },
-  snow: { thick: 0.075, detail: 0.07, tile: 1.6, soften: 5 },
+  moss: { thick: 0.026, detail: 0.07, tile: 0.7, soften: 2 },
+  snow: { thick: 0.075, detail: 0.085, tile: 1.6, soften: 5 },
 };
-/** One mesh lying on the host. At its rim it dips below the surface, so no edge is seen. */
+/** One mesh lying on the host. Vertex alpha fades towards the rim and cuts the relief in the texture's alpha, so the edge is ragged. */
 export function coat(host: Host, kind: CoatKind, options: CoatOptions): THREE.Mesh {
   const rule = rules[kind], { amount, seed = 1, detail = rule.detail, floor = host.bounds.min.y, within } = options;
   type Place = { at: THREE.Vector3; normal: THREE.Vector3; height: number; near: number[]; share: number };
@@ -55,7 +55,7 @@ export function coat(host: Host, kind: CoatKind, options: CoatOptions): THREE.Me
     places[i].normal.addScaledVector(normal, weight);
     return i;
   };
-  if (amount > 0) tessellate(host, detail, (a, b, c, n) => (kind === "snow" ? n.y > 0.12 : n.y > -0.75) && (!within || within.intersectsBox(box.setFromPoints([a, b, c]))), (a, b, c, n) => {
+  if (amount > 0) tessellate(host, detail, (a, b, c, n) => (kind === "snow" ? n.y > -0.4 : n.y > -0.75) && (!within || within.intersectsBox(box.setFromPoints([a, b, c]))), (a, b, c, n) => {
     const weight = b.clone().sub(a).cross(c.clone().sub(a)).length(), ids = [place(a, n, weight), place(b, n, weight), place(c, n, weight)], axis = Math.abs(n.y) > 0.6 ? 1 : Math.abs(n.x) > Math.abs(n.z) ? 0 : 2;
     faces.push([ids[0], ids[1], ids[2], axis]);
     for (let k = 0; k < 3; k++) places[ids[k]].near.push(ids[(k + 1) % 3]);
@@ -75,7 +75,7 @@ export function coat(host: Host, kind: CoatKind, options: CoatOptions): THREE.Me
   // Rounds the rim and fills small steps.
   for (let pass = 0; pass < rule.soften; pass++) { const next = places.map((p) => (p.near.length ? p.height * 0.5 + (0.5 * p.near.reduce((n, i) => n + places[i].height, 0)) / p.near.length : p.height)); next.forEach((h, i) => { places[i].height = h; }); }
   // Normals of the raised surface, one per place.
-  const raised = places.map((p) => p.at.clone().addScaledVector(kind === "snow" ? p.normal.clone().lerp(new THREE.Vector3(0, 1, 0), 0.6).normalize() : p.normal, p.height > 0 ? 0.002 + p.height * rule.thick : -0.006 + p.height * 0.02)), normals = places.map(() => new THREE.Vector3()), kept = faces.filter(([a, b, c]) => places[a].height > 0 || places[b].height > 0 || places[c].height > 0);
+  const raised = places.map((p) => p.at.clone().addScaledVector(kind === "snow" ? p.normal.clone().lerp(new THREE.Vector3(0, 1, 0), 0.6).normalize() : p.normal, 0.0025 + Math.max(0, p.height) * rule.thick)), normals = places.map(() => new THREE.Vector3()), cover = (i: number) => smooth(-0.12, 0.3, places[i].height), kept = faces.filter(([a, b, c]) => Math.max(cover(a), cover(b), cover(c)) > 0.5);
   for (const [a, b, c] of kept) { const n = raised[b].clone().sub(raised[a]).cross(raised[c].clone().sub(raised[a])); for (const i of [a, b, c]) normals[i].add(n); }
   const position: number[] = [], normal: number[] = [], uv: number[] = [], colour: number[] = [], index: number[] = [], made = new Map<number, number>();
   for (const [a, b, c, axis] of kept) for (const i of [a, b, c]) {
@@ -88,8 +88,8 @@ export function coat(host: Host, kind: CoatKind, options: CoatOptions): THREE.Me
       const [s, t] = axis === 1 ? [p.x, p.z] : axis === 0 ? [p.z, -p.y] : [p.x, -p.y];
       uv.push(s / rule.tile, t / rule.tile);
       // Dry rims, lush middles.
-      const c = kind === "snow" ? [1, 1, 1] : mix(mix(rgb("#a99f6a"), rgb("#ffffff"), smooth(0, 0.45, h)), rgb("#d8e29a"), smooth(0.45, 0.8, tone) * 0.6);
-      colour.push(c[0], c[1], c[2]);
+      const c = kind === "snow" ? [1, 1, 1] : mix(mix(rgb("#a08d5c"), rgb("#f4f2e4"), smooth(0, 0.4, h)), rgb("#e6dc92"), smooth(0.45, 0.8, tone) * 0.6);
+      colour.push(c[0], c[1], c[2], cover(i));
     }
     index.push(v);
   }
@@ -97,9 +97,9 @@ export function coat(host: Host, kind: CoatKind, options: CoatOptions): THREE.Me
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colour, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(Uint8Array.from(colour, (v) => Math.round(Math.min(1, v) * 255)), 4, true));
   geometry.setIndex(index);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: `vegetation-${kind}`, vertexColors: true, roughness: kind === "snow" ? 0.75 : 0.95, metalness: 0 }));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: `vegetation-${kind}`, vertexColors: true, alphaTest: 0.5, roughness: kind === "snow" ? 0.75 : 0.95, metalness: 0 }));
   mesh.name = kind;
   return mesh;
 }
@@ -108,7 +108,7 @@ export function coat(host: Host, kind: CoatKind, options: CoatOptions): THREE.Me
 export function litter(host: Host, options: { count: number; seed: number; cells?: CellName[]; size?: [number, number]; colours?: string[]; within?: THREE.Box3; above?: number }): THREE.Mesh {
   const { count, seed, cells = ["litter", "maple"], size = [0.055, 0.11], colours, within } = options, rng = random(`${seed}/litter`), sheet = new Sheet(), up = new THREE.Vector3(0, 1, 0);
   let left = count;
-  for (const { point, normal } of scatter(host, count * 5, rng).points) {
+  for (const { point, normal } of scatter(host, count * 14, rng).points) {
     if (left <= 0) break;
     const n = normal.y < 0 ? normal.clone().negate() : normal;
     if (n.y < 0.6 || (within && !within.containsPoint(point))) continue;

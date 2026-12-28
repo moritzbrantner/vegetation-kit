@@ -27,7 +27,7 @@ const only = Bun.argv.find((a) => a.startsWith("--only="))?.slice(7).split(",");
 const preview = Bun.argv.includes("--preview");
 type Look = "natural" | "painterly" | "ink";
 type Maps = { colour: string; normal?: string; rough?: string };
-type Finish = { material: string; group: string; cutout: boolean; maps: Partial<Record<Look, Maps>>; table?: string };
+type Finish = { material: string; group: string; cutout: boolean; ragged?: boolean; maps: Partial<Record<Look, Maps>>; table?: string };
 const finishes: Finish[] = [];
 
 /** Mean colour per square of an atlas, for styles that replace leaves by solid shapes. */
@@ -41,16 +41,16 @@ function colourTable(image: Pixels, size = 32) {
   return Buffer.from(out).toString("base64");
 }
 /** Write the natural maps and both derived looks of one material. */
-async function finish(material: string, group: string, input: { colour: Pixels; normal?: Pixels; rough?: Pixels; cutout: boolean; scale: number; replaces?: boolean; tile?: boolean; hatch?: number; inkColour?: number }) {
-  const { colour, normal, rough, cutout, scale } = input, entry: Finish = { material, group, cutout, maps: {}, table: cutout ? colourTable(colour) : undefined };
+async function finish(material: string, group: string, input: { colour: Pixels; normal?: Pixels; rough?: Pixels; cutout: boolean; scale: number; replaces?: boolean; tile?: boolean; hatch?: number; inkColour?: number; /** Relief that eats into the rim. */ ragged?: Float32Array }) {
+  const { colour, normal, rough, cutout, scale, ragged } = input, entry: Finish = { material, group, cutout, ...(ragged ? { ragged: true } : {}), maps: {}, table: cutout ? colourTable(colour) : undefined };
   finishes.push(entry);
   // A quick look without the slow encoder: the first materials as pictures, then stop.
-  if (preview) { await mkdir(join(work, "preview"), { recursive: true }); await colour.save(join(work, "preview", `${material}.png`)); await normal?.save(join(work, "preview", `${material}.normal.png`)); console.log(material); return; }
+  if (preview) { await mkdir(join(work, "preview"), { recursive: true }); if (ragged) for (let i = 0; i < ragged.length; i++) colour.data[i * 4 + 3] = ragged[i]; await colour.save(join(work, "preview", `${material}.png`)); await normal?.save(join(work, "preview", `${material}.normal.png`)); console.log(material); return; }
   const file = (look: string, map: string) => join(textures, `${material}.${look}.${map}.ktx2`);
-  const make = async (path: string, build: () => Pixels, kind: "colour" | "cutout" | "normal" | "data", quality?: number) => { if (!existsSync(path) || only?.some((o) => material.includes(o))) await ktx(build(), path, kind, quality); return path; };
-  const kind = cutout ? "cutout" : "colour", seal = (p: Pixels) => (cutout ? bleed(p) : p);
+  const make = async (path: string, build: () => Pixels, kind: "colour" | "cutout" | "ragged" | "normal" | "data", quality?: number) => { if (!existsSync(path) || only?.some((o) => material.includes(o))) await ktx(build(), path, kind, quality); return path; };
+  const kind = cutout ? "cutout" : ragged ? "ragged" : "colour", seal = (p: Pixels) => { if (ragged) for (let i = 0; i < ragged.length; i++) p.data[i * 4 + 3] = ragged[i]; return cutout ? bleed(p) : p; };
   const jobs: Promise<unknown>[] = [];
-  const add = (path: string, build: () => Pixels, how: "colour" | "cutout" | "normal" | "data", quality?: number) => { jobs.push(make(path, build, how, quality)); return path; };
+  const add = (path: string, build: () => Pixels, how: "colour" | "cutout" | "ragged" | "normal" | "data", quality?: number) => { jobs.push(make(path, build, how, quality)); return path; };
   if (input.replaces !== false) entry.maps.natural = {
     colour: add(file("natural", "colour"), () => seal(colour.clone()), kind, 220),
     ...(normal ? { normal: add(file("natural", "normal"), () => normal, "normal") } : {}),
@@ -182,10 +182,18 @@ async function barkAtlas(source: string, key: string, material: string, group: s
   }
   await finish(material, group, { colour, normal, rough, cutout: false, scale: 1.2, hatch: 0.8 });
 }
-async function tile(material: string, group: string, scan: string, options: { grey?: boolean; size?: number; level?: number } = {}) {
+async function tile(material: string, group: string, scan: string, options: { grey?: boolean; size?: number; level?: number; ragged?: boolean; calm?: number } = {}) {
   const map = await ambient(scan), size = options.size ?? 1024, colour = await Pixels.load(map("Color"), size), normal = await Pixels.load(map("NormalGL"), size), rough = gradedRough(await Pixels.load(map("Roughness"), size), 0.5);
   if (options.grey) { const l = colour.luminance(); let mean = 0; for (const v of l) mean += v / l.length; for (let i = 0; i < l.length; i++) for (let k = 0; k < 3; k++) colour.data[i * 4 + k] = Math.min(1, ((l[i] * 0.75 + colour.data[i * 4 + k] * 0.25) / mean) * (options.level ?? 0.62)); }
-  await finish(material, group, { colour, normal, rough, cutout: false, scale: 1.1, tile: true, hatch: 0.7 });
+  if (options.calm) { const l = colour.luminance(); for (let i = 0; i < l.length; i++) for (let k = 0; k < 3; k++) colour.data[i * 4 + k] += (l[i] * [1.04, 1, 0.8][k] - colour.data[i * 4 + k]) * options.calm; }
+  let ragged: Float32Array | undefined;
+  if (options.ragged) {
+    // Bright tufts stand high and hold on longest at the rim.
+    const l = colour.luminance(), fine = blur(l, size, size, 2.5, true), wide = blur(l, size, size, 24, true);
+    let spread = 0; for (let i = 0; i < l.length; i++) spread += (fine[i] - wide[i]) ** 2 / l.length;
+    ragged = fine.map((v, i) => Math.min(1, Math.max(0.5, 0.76 + ((v - wide[i]) / Math.sqrt(spread)) * 0.12)));
+  }
+  await finish(material, group, { colour, normal, rough, cutout: false, scale: 1.1, tile: true, hatch: 0.7, ragged });
 }
 /** Only the painted and drawn looks: the shipped natural maps are already good. */
 async function derived(source: string, key: string, material: string, group: string, options: { cutout: boolean; scale?: number; hatch?: number; grow?: number; inkColour?: number }) {
@@ -196,7 +204,8 @@ async function derived(source: string, key: string, material: string, group: str
 await climberAtlas();
 await tile("vegetation-bark", "climbers", "Bark002", { grey: true });
 await tile("vegetation-root", "climbers", "Bark003", { grey: true });
-await tile("vegetation-moss", "climbers", "Moss003");
+await tile("vegetation-moss", "climbers", "Moss003", { ragged: true, calm: 0.28 });
+await tile("vegetation-snow", "climbers", "Snow010A", { ragged: true });
 if (preview) process.exit(0);
 await tile("vegetation-ground", "ground", "Ground037");
 await tile("vegetation-soil", "ground", "Ground068");
@@ -312,7 +321,7 @@ function materialFor(finish: Finish, look: Look) {
   const id = `${finish.material}/${look}`, maps = finish.maps[look]!;
   let m = made.get(id);
   if (!m) {
-    made.set(id, m = new THREE.MeshStandardMaterial({ name: finish.material, metalness: 0, roughness: maps.rough ? 1 : look === "natural" ? 0.85 : 1, side: finish.cutout ? THREE.DoubleSide : THREE.FrontSide, alphaTest: finish.cutout ? 0.5 : 0 }));
+    made.set(id, m = new THREE.MeshStandardMaterial({ name: finish.material, metalness: 0, roughness: maps.rough ? 1 : look === "natural" ? 0.85 : 1, side: finish.cutout ? THREE.DoubleSide : THREE.FrontSide, alphaTest: finish.cutout || finish.ragged ? 0.5 : 0 }));
     m.map = texture(maps.colour, true, !finish.cutout);
     if (maps.normal) m.normalMap = texture(maps.normal, false, !finish.cutout);
     if (maps.rough) m.roughnessMap = texture(maps.rough, false, !finish.cutout);

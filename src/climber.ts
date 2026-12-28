@@ -258,13 +258,14 @@ function dress(host: Host, climber: Climber) {
 }
 
 /** Places to plant: at the foot of upright faces, or on the upper edges. */
-export function findRoots(host: Host, where: "foot" | "crown", count: number, seed: number | string, near?: THREE.Vector3, radius = Infinity): Root[] {
-  const rng = random(`${seed}/roots`), { min, max } = host.bounds, height = max.y - min.y, spread = Math.hypot(max.x - min.x, max.z - min.z), chosen: Root[] = [];
-  const all = scatter(host, 2600, rng).points.filter(({ point }) => !near || point.distanceTo(near) < radius);
+export function findRoots(host: Host, where: "foot" | "crown", count: number, seed: number | string, options: { near?: THREE.Vector3; radius?: number; /** The ground: nothing takes root below it. */ floor?: number } = {}): Root[] {
+  const { near, radius = Infinity, floor = -Infinity } = options;
+  const rng = random(`${seed}/roots`), { min, max } = host.bounds, low = Math.max(min.y, floor), height = max.y - low, spread = Math.hypot(max.x - min.x, max.z - min.z), chosen: Root[] = [];
+  const all = scatter(host, 2600, rng).points.filter(({ point }) => point.y > floor + LIFT * 2 && (!near || point.distanceTo(near) < radius));
   const good = all.map(({ point, normal }) => {
     // A face has two sides. Take the one that sees the sky.
-    const other = normal.clone().negate(), out = host.sky(point, normal) >= host.sky(point, other) ? normal : other, sky = host.sky(point, out), h = (point.y - min.y) / height;
-    return { point: point.clone().addScaledVector(out, LIFT), score: where === "foot" ? (1 - h) * 3 - Math.abs(out.y) * 2 + sky * 0.5 + rng() * 0.25 : h * 3 + Math.max(0, out.y) * 0.8 + sky * 0.5 + rng() * 0.35, ok: sky > 0.08 && (where === "foot" ? Math.abs(out.y) < 0.5 : out.y > 0.3) };
+    const other = normal.clone().negate(), out = host.sky(point, normal) >= host.sky(point, other) ? normal : other, sky = host.sky(point, out), h = (point.y - low) / height;
+    return { point: point.clone().addScaledVector(out, LIFT), score: where === "foot" ? sky * 0.5 + rng() * 0.25 - (point.y - low) * 4 - Math.abs(out.y) * 2 : h * 3 + Math.max(0, out.y) * 0.8 + sky * 0.5 + rng() * 0.35, ok: sky > 0.08 && (where === "foot" ? Math.abs(out.y) < 0.5 : out.y > 0.3) };
   }).filter((r) => r.ok).sort((p, q) => q.score - p.score);
   for (let gap = spread / Math.max(1, count); chosen.length < count && gap > 0.02; gap *= 0.7) for (const { point } of good.slice(0, Math.max(40, good.length / 4))) { if (chosen.length >= count) break; if (chosen.every((r) => r.point.distanceTo(point) > gap)) chosen.push({ point }); }
   return chosen;

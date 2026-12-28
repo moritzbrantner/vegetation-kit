@@ -11,7 +11,7 @@
     "prepare-sources": "bun scripts/prepare.ts"
   },
   "dependencies": {
-    "@moritzbrantner/asset-kit-core": "git+https://github.com/moritzbrantner/asset-kit-core.git#ef4b5e0de120caa98b2781c4f78c1e4b4cf1c518",
+    "@moritzbrantner/asset-kit-core": "git+https://github.com/moritzbrantner/asset-kit-core.git#964c9f35a85c96c7db60c466c90ee6831611bec0",
     "three": "0.188.0",
     "three-mesh-bvh": "0.10.1"
   },

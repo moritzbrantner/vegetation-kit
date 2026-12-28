@@ -1,0 +1,8 @@
+name: Kit
+on:
+  pull_request:
+  push: { branches: [main] }
+jobs:
+  kit:
+    permissions: { contents: write, pages: write, id-token: write }
+    uses: moritzbrantner/asset-kit-core/.github/workflows/kit.yml@964c9f35a85c96c7db60c466c90ee6831611bec0

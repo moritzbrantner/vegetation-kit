@@ -1,0 +1,133 @@
+import { type BuildContext, defineKit, type MadePiece, measure } from "@moritzbrantner/asset-kit-core";
+import * as THREE from "three";
+import { sources } from "./kit.sources.ts";
+import { type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, type Style, STYLES, treeWind, valley, windData, windWeights } from "./src/index.ts";
+
+const groups = ["climbers", "trees", "old-growth", "bushes", "pines", "ground", "stone", "scans"], styles = Object.keys(STYLES) as Style[];
+/** The source a piece comes from, by its key. */
+const sourceOf = (key: string) => (key.startsWith("greyhaven.marshal-house") ? "marshal-house" : key.split(".")[0]);
+const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
+const round = (v: THREE.Vector3) => v.toArray().map((n) => Math.round(n * 1000) / 1000);
+
+/** What a climber holds on to, so a game can cut it, drop it or keep it off a door. */
+function attachment(climber: Climber, host?: string) {
+  const { nodes, species } = climber, held = nodes.filter((n) => n.attached), length = nodes.reduce((n, node) => n + (node.parent >= 0 ? node.point.distanceTo(nodes[node.parent].point) : 0), 0), step = Math.max(1, Math.floor(held.length / 24));
+  return {
+    schema: "vegetation-attachment-v1", ...(host ? { host } : {}), species: climber.name, seed: climber.seed, age: climber.age,
+    roots: climber.roots.map(round), /** A few holds spread over the plant. */ holds: held.filter((_, i) => i % step === 0).map((n) => ({ point: round(n.point), normal: round(n.normal) })),
+    stemMetres: Math.round(length * 10) / 10, share: Math.round((held.length / nodes.length) * 100) / 100, farthestFree: Math.round(Math.max(...nodes.map((n) => n.free)) * 100) / 100, evergreen: !species.autumn,
+  };
+}
+/** Triangles for a physics engine. */
+function coarse({ attributes: { position }, index }: THREE.BufferGeometry) {
+  return { vertices: Array.from({ length: position.count }, (_, i) => [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1000) / 1000)), triangles: Array.from({ length: index!.count / 3 }, (_, i) => [0, 1, 2].map((k) => index!.getX(i * 3 + k))) };
+}
+type Dressed = Omit<ClimberMeshOptions, "level" | "leaves"> & { style: Style; season: Season };
+/** Three levels of one climber, with its wind and its attachment. */
+function levels(climber: Climber, finishes: Finishes, options: Dressed, host?: { key: string; object(level: number): THREE.Object3D }) {
+  const make = (level: 0 | 1 | 2) => {
+    const group = new THREE.Group(), plant = dressClimber(climber, { ...options, finishes, level });
+    group.name = climber.name;
+    group.add(plant);
+    if (host) { const stone = host.object(level); stone.name = "host"; group.add(stone); }
+    return { group, growth: plant.userData.growth as unknown };
+  };
+  const [near, middle, far] = [make(0), make(1), make(2)], wind = climberWind(measure(near.group).bounds.max[1]);
+  return {
+    model: near.group, levels: [{ model: middle.group, distance: 9 }, { model: far.group, distance: 26 }],
+    data: { wind: windData(wind), attachment: attachment(climber, host?.key), style: options.style, season: options.season, /** Indices to draw for each tenth of the age, per mesh. */ growth: near.growth },
+  };
+}
+
+async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
+  const keys = context.keys("scans"), finishes = await loadFinishes(styles, groups, async (key) => (keys.includes(key) ? { scene: (await context.load("scans", key)).scene, data: (context.describe("scans", key) as { data?: Record<string, unknown> }).data } : undefined));
+  const credit = "Moritz Brantner, with leaf and bark scans by ambientCG (CC0)", license = "MIT AND CC0-1.0";
+  /** Stones of a host at three levels of detail, each in its own place. */
+  async function host(parts: { key: string; at?: [number, number, number]; turn?: number }[]) {
+    const load = async (level: string) => { const group = new THREE.Group(); for (const { key, at = [0, 0, 0], turn = 0 } of parts) { const has = level === "lod0" || (context.describe(sourceOf(key), key) ? await context.load(sourceOf(key), key, level).then(() => true, () => false) : false), { scene } = await context.load(sourceOf(key), key, has ? level : "lod0"); scene.position.fromArray(at); scene.rotation.y = turn; group.add(scene); } group.updateMatrixWorld(true); return group; };
+    const [a, b, c] = await Promise.all(["lod0", "lod1", "lod2"].map(load));
+    return { near: a, levels: [a, b, c], solid: new Host(a) };
+  }
+  const at = (x: number, y = 0, z = 0) => new THREE.Vector3(x, y, z), key = (id: string) => `climber.${id}`;
+
+  // ---- Climbers with their hosts ----
+  type Plan = { id: string; title: string; species: SpeciesName; parts: { key: string; at?: [number, number, number]; turn?: number }[]; roots: number; near?: THREE.Vector3; radius?: number; seed: number; vigour?: number; moss?: number; looks?: [Style, Season][] };
+  const first: [Style, Season] = ["natural", "summer"];
+  const plans: Plan[] = [
+    { id: "ivy-arch", title: "Ivy on a stone arch", species: "ivy", parts: [{ key: "shrine.kit.arch" }], roots: 2, near: at(-1.7, 0, 0.36), radius: 0.9, seed: 3, vigour: 0.95, moss: 0.45, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"], ["natural", "winter"]] },
+    { id: "wisteria-arch", title: "Wisteria on a stone arch", species: "wisteria", parts: [{ key: "shrine.kit.arch" }], roots: 2, near: at(1.7, 0, 0.36), radius: 0.8, seed: 5, vigour: 1.15, looks: [["natural", "spring"], ["storybook", "spring"]] },
+    { id: "creeper-wall", title: "Virginia creeper on a broken wall", species: "creeper", parts: [{ key: "shrine.kit.wall" }], roots: 3, near: at(0, 0, 0.3), radius: 2.4, seed: 2, vigour: 0.9, looks: [["natural", "autumn"], ["storybook", "autumn"], ["painterly", "autumn"]] },
+    { id: "ivy-statue", title: "Ivy on a guardian", species: "ivy", parts: [{ key: "monuments.kit.statue" }], roots: 2, seed: 6, vigour: 0.7, moss: 0.4, looks: [["ink", "summer"]] },
+    { id: "fig-pillar", title: "Strangler roots on a pillar", species: "fig", parts: [{ key: "shrine.kit.pillar" }], roots: 2, seed: 4, vigour: 0.85 },
+    { id: "curtain-arch", title: "Hanging vines under an arch", species: "curtain", parts: [{ key: "shrine.kit.arch" }], roots: 4, seed: 7, vigour: 0.85 },
+    { id: "ivy-dead-oak", title: "Ivy on a dead oak", species: "ivy", parts: [{ key: "greyhaven-trees.kit.dead-oak-2" }], roots: 3, near: at(0, 0, 0), radius: 1.2, seed: 8, vigour: 1.05 },
+  ];
+  for (const { id, title, species, parts, roots, near, radius, seed, vigour, moss, looks = [] } of plans) {
+    const stone = await host(parts), climber = grow(stone.solid, { species, seed, roots: findRoots(stone.solid, SPECIES[species].climb >= 0 ? "foot" : "crown", roots, seed, { near, radius, floor: 0.02 }), vigour, floor: 0.02 }), shell = moss ? coat(stone.solid, "moss", { amount: moss, floor: 0, seed, detail: 0.1 }) : undefined, green = new THREE.Group();
+    if (shell) green.add(shell);
+    const collision = { boxes: parts.map((p, i) => ({ ...measure(stone.near.children[i]).bounds, id: p.key.split(".").at(-1)! })) };
+    for (const [style, season] of [first, ...looks]) {
+      const tail = style === "natural" && season === "summer" ? "" : `.${style === "natural" ? season : season === "summer" ? style : `${style}-${season}`}`, note = tail ? ` (${[style === "natural" ? "" : STYLES[style].title.toLowerCase(), season === "summer" ? "" : season].filter(Boolean).join(", ")})` : "";
+      const white = SEASONS[season].snow ? coat(stone.solid, "snow", { amount: 0.9, seed }) : undefined;
+      yield {
+        separate: true, key: `${key(id)}${tail}`, title: title + note, family: "Grown on a host", tags: [species, style, season], license, credit: `${credit}. Host: Moritz Brantner, asset-tooling`, collision,
+        ...levels(climber, finishes, { style, season }, { key: parts.map((p) => p.key).join(" "), object: (level) => { const all = new THREE.Group(); all.add(dress(stone.levels[level], { style, season, finishes })); if (shell && level < 2) all.add(dress(green, { style, season, finishes })); if (white) { const snow = new THREE.Group(); snow.add(white); all.add(dress(snow, { style, season, finishes })); } return all; } }),
+      };
+    }
+  }
+
+  // ---- Climbers that fit a released building, without the building ----
+  const house = await host(HOUSE.stones.map(({ key: k, at: p, turn }) => ({ key: k, at: p, turn })));
+  for (const { id, title, species, near, radius, roots, vigour } of HOUSE.plants) {
+    const climber = grow(house.solid, { species, seed: 17, vigour, floor: 0.02, roots: findRoots(house.solid, "foot", roots, 17, { near: at(...near), radius, floor: 0.02 }) });
+    for (const season of (species === "wisteria" ? ["summer", "spring"] : species === "creeper" ? ["summer", "autumn"] : ["summer"]) as Season[]) { const made = levels(climber, finishes, { style: "natural", season }); yield { key: `climber.house-${id}${season === "summer" ? "" : `.${season}`}`, title: title + (season === "summer" ? "" : ` (${season})`), family: "Grown for a building", tags: [species, "house", season], license, credit, collision: "none", separate: true, ...made, data: { ...made.data, fits: "greyhaven-marshal-house-v1, shell and roof in their own places" } }; }
+  }
+
+  // ---- Climbers alone, on shapes that a level has everywhere ----
+  const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z));
+  const shapes: Record<string, { fits: string; object(): THREE.Object3D; roots: THREE.Vector3[]; crown?: THREE.Vector3[] }> = {
+    wall: { fits: "a straight wall in the plane z = 0, 4 m wide and 3 m high, with its top edge", object: () => box(4, 3, 0.4, 0, 0, -0.2), roots: [at(-0.7, 0.04, 0.01), at(0.6, 0.04, 0.01)], crown: [at(-1.3, 3.01, -0.1), at(-0.2, 3.01, -0.1), at(1, 3.01, -0.1)] },
+    corner: { fits: "an outer corner: walls in the planes z = 0 and x = 0, 3 m high", object: () => box(3, 3, 3, -1.5, 0, -1.5), roots: [at(-0.3, 0.04, 0.01), at(0.01, 0.04, -0.5)], crown: [at(-0.4, 3.01, -0.3), at(-0.3, 3.01, -1.1)] },
+    column: { fits: "a round column of 0.4 m radius, 3.2 m high", object: () => new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 3.2, 28, 1).translate(0, 1.6, 0)), roots: [at(0.41, 0.04, 0), at(-0.3, 0.04, 0.3)], crown: [at(0.2, 3.21, 0.1), at(-0.2, 3.21, 0), at(0, 3.21, -0.2)] },
+    beam: { fits: "a beam or lintel, 3 m long, 0.3 m thick, with its underside at 2.6 m", object: () => box(3, 0.3, 0.3, 0, 2.6, 0), roots: [], crown: [at(-0.9, 2.91, 0), at(0.1, 2.91, 0), at(0.9, 2.91, 0)] },
+  };
+  const alone: [SpeciesName, string, number, number, [Style, Season][]?][] = [["ivy", "wall", 1, 0.75, [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]]], ["ivy", "corner", 2, 0.7], ["ivy", "column", 3, 0.6], ["creeper", "wall", 4, 0.85, [["natural", "autumn"], ["natural", "winter"]]], ["creeper", "corner", 5, 0.8], ["wisteria", "wall", 6, 1.1, [["natural", "spring"]]], ["wisteria", "beam", 7, 0.9, [["natural", "spring"]]], ["curtain", "beam", 8, 0.8], ["curtain", "wall", 9, 0.8], ["fig", "wall", 10, 0.8], ["fig", "column", 11, 0.75]];
+  for (const [species, shape, seed, vigour, looks = []] of alone) {
+    const { fits, object, roots, crown } = shapes[shape], solid = new Host(object()), up = SPECIES[species].climb >= 0 && roots.length > 0, climber = grow(solid, { species, seed, roots: (up ? roots : crown ?? roots).map((point) => ({ point })), vigour, floor: 0.02 });
+    for (const [style, season] of [first, ...looks]) {
+      const tail = style === "natural" && season === "summer" ? "" : `.${style === "natural" ? season : style}`, made = levels(climber, finishes, { style, season });
+      yield { separate: true, key: `climber.${species}-${shape}${tail}`, title: `${SPECIES[species].title} for a ${shape}${tail ? ` (${style === "natural" ? season : STYLES[style].title.toLowerCase()})` : ""}`, family: "Grown alone", tags: [species, shape, style, season], license, credit, collision: "none", ...made, data: { ...made.data, fits } };
+    }
+  }
+
+  // ---- Shipped plants in every style and season ----
+  const wardrobe: { source: string; name: string; height: number; looks: [Style, Season][] }[] = [
+    { source: "greyhaven-trees", name: "oak", height: 13, looks: [["natural", "summer"], ["natural", "spring"], ["natural", "autumn"], ["natural", "winter"], ["storybook", "summer"], ["storybook", "autumn"], ["painterly", "summer"], ["painterly", "autumn"], ["ink", "summer"]] },
+    { source: "greyhaven-trees", name: "birch", height: 13, looks: [["natural", "summer"], ["natural", "autumn"], ["storybook", "autumn"], ["painterly", "autumn"]] },
+    { source: "greyhaven-trees", name: "beech-young", height: 8, looks: [["natural", "summer"], ["natural", "autumn"], ["storybook", "summer"]] },
+    { source: "village-garden", name: "apple", height: 7, looks: [["natural", "summer"], ["natural", "spring"], ["storybook", "spring"], ["painterly", "spring"], ["ink", "spring"]] },
+    { source: "woodland-bushes", name: "holly-1", height: 2.1, looks: [["natural", "summer"], ["natural", "winter"], ["storybook", "summer"], ["ink", "summer"]] },
+    { source: "woodland-bushes", name: "hazel-1", height: 1.7, looks: [["natural", "summer"], ["natural", "autumn"], ["storybook", "summer"], ["painterly", "summer"]] },
+    { source: "greyhaven-meadow", name: "flowers-mixed", height: 0.6, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] },
+    { source: "greyhaven-meadow", name: "grass-tall", height: 0.9, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] },
+    { source: "greyhaven-forest-floor", name: "fern-large", height: 0.8, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] },
+  ];
+  for (const { source, name, height, looks } of wardrobe) {
+    const from = `${source}.kit.${name}`, small = height < 1.2, wind = small ? grassWind(height) : height < 3 ? { ...treeWind(height), branch: 0.02, flutter: 0.012 } : treeWind(height);
+    const load = async (level: string) => { const { scene } = await context.load(source, from, level); windWeights(scene, { height, stiffness: small ? 1.6 : 2 }); return scene; };
+    const near = await load("lod0"), farther = await load("lod1").catch(() => undefined);
+    for (const [style, season] of looks) yield {
+      key: `styled.${name}.${style}-${season}`, title: `${capital(name.replace(/-\d$/, "").replace(/-/g, " "))}, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Styles and seasons", tags: [style, season], license, credit: `${credit}. Shape: Moritz Brantner, asset-tooling ${source}`,
+      model: dress(near, { style, season, finishes, key: from }), ...(farther && style !== "storybook" ? { levels: [{ model: dress(farther, { style, season, finishes, key: from }), distance: small ? 12 : 30 }] } : {}),
+      collision: small || height < 3 ? "none" : { boxes: [{ min: [-0.3, 0, -0.3], max: [0.3, 2.6, 0.3], id: "trunk" }] }, data: { wind: windData(wind), style, season },
+    };
+  }
+
+  // ---- One planted place as data ----
+  const height = valley(3), land = ground(34, height, { segments: 110 }), members = community([...["greyhaven-trees", "woodland-bushes", "greyhaven-meadow", "greyhaven-marsh-plants", "greyhaven-forest-floor", "scans"].flatMap((s) => context.keys(s))]);
+  const plan = plant(new Host(land.mesh), { seed: 5, members, area: [-16, -16, 16, 16], water: 0 }), stand = new THREE.Group();
+  stand.add(land.mesh);
+  yield { key: "plan.stream-valley", title: "Stream valley with its planting plan", family: "Planting plans", license, credit: `${credit}, ground by ambientCG (CC0)`, collision: { mesh: coarse(ground(34, height, { segments: 34 }).mesh.geometry) }, model: dress(stand, { style: "natural", season: "summer", finishes }), data: { plan: planData(plan), water: 0 } };
+}
+
+export default defineKit({ name: "vegetation-kit", title: "Vegetation", sources, budget: { triangles: 420_000, materials: 8, megabytes: 240 }, pieces });

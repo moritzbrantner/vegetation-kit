@@ -96,8 +96,8 @@ export function bleed(image: Pixels, rounds = 10) {
   return image;
 }
 
-/** Halve an image. Colour is weighted by alpha, and alpha is scaled so that a cut-out keeps its coverage. */
-function mips(image: Pixels, kind: "colour" | "cutout" | "normal" | "data") {
+/** Halve an image. `ragged` keeps relief in alpha, which vertex alpha cuts later. Colour is weighted by alpha, and alpha is scaled so that a cut-out keeps its coverage. */
+function mips(image: Pixels, kind: "colour" | "cutout" | "ragged" | "normal" | "data") {
   const covered = (p: Pixels, scale: number) => { let n = 0; for (let i = 3; i < p.data.length; i += 4) if (p.data[i] * scale >= 0.5) n++; return n / (p.data.length / 4); };
   const target = kind === "cutout" ? covered(image, 1) : 0;
   const levels = [image];
@@ -143,18 +143,18 @@ async function slot<T>(task: () => Promise<T>) {
   try { return await task(); } finally { running--; waiting.shift()?.(); }
 }
 export const ktx = (...input: Parameters<typeof encodeKtx>) => slot(() => encodeKtx(...input));
-async function encodeKtx(image: Pixels, path: string, kind: "colour" | "cutout" | "normal" | "data", quality = 190) {
+async function encodeKtx(image: Pixels, path: string, kind: "colour" | "cutout" | "ragged" | "normal" | "data", quality = 190) {
   const work = `${path}.work`;
   await rm(work, { recursive: true, force: true });
   await mkdir(work, { recursive: true });
   const levels = mips(image, kind), files: string[] = [];
   for (const [i, level] of levels.entries()) {
     const file = join(work, `${String(i).padStart(2, "0")}.png`);
-    await level.save(file, kind === "cutout");
+    await level.save(file, kind === "cutout" || kind === "ragged");
     files.push(file);
   }
-  const srgb = kind === "colour" || kind === "cutout";
-  const format = kind === "cutout" ? "R8G8B8A8_SRGB" : srgb ? "R8G8B8_SRGB" : "R8G8B8_UNORM";
+  const srgb = kind === "colour" || kind === "cutout" || kind === "ragged";
+  const format = kind === "cutout" || kind === "ragged" ? "R8G8B8A8_SRGB" : srgb ? "R8G8B8_SRGB" : "R8G8B8_UNORM";
   const encode = kind === "normal"
     ? ["--encode", "uastc", "--uastc-quality", "1", "--uastc-rdo", "--uastc-rdo-l", "2.2", "--zstd", "20"]
     : ["--encode", "basis-lz", "--clevel", "2", "--qlevel", String(quality)];
