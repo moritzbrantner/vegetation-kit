@@ -29,7 +29,7 @@ Spring brings young leaves and blossom, autumn turns and thins the leaves, winte
 
 **Move in one wind.** The motion is the foliage wind of [render-engine](https://github.com/moritzbrantner/render-engine), so a game shows the same movement as the page. Roots and attached stems do not move.
 
-**Plant a place.** Every species has a range of slope, light and moisture and its own distance to others. Trees settle first and shade the rest. The result is a list of numbers that a game can read.
+**Plant a place.** Every species has a range of slope, light and moisture and its own distance to others. Trees settle first and shade the rest. The result is a list of numbers that a game can read. Grass is laid as a carpet of squares that follow the ground.
 
 ## Use the files in a game
 
@@ -41,6 +41,7 @@ Pin `https://github.com/moritzbrantner/vegetation-kit/releases/download/kit-v<N>
 | `climber.<species>-<shape>` | A climber alone, for a wall, a corner, a column or a beam. `data.fits` says where to put it. |
 | `climber.house-<species>` | A climber alone that fits a released building in place. |
 | `styled.<plant>.<style>-<season>` | Shipped plants in a style and a season. |
+| `cover.sward-<n>.<style>-<season>` | Grass by the metre, in three levels. Lay the squares 0.9 m apart and turn them at random. |
 | `scan.<plant>-<n>` | Single scanned herbs, ferns, flowers and grass. |
 | `plan.stream-valley` | Ground with a planting plan in its data. |
 | `finish.<style>.<group>` | Texture sets, one material on each board. |
@@ -72,6 +73,7 @@ scene.add(coat(host, "moss", { amount: 0.5 }));
 
 - `loadFinishes(styles, groups, load)` reads the texture sets. `dress(object, { style, season, finishes })` dresses any shipped plant or stone. `dressClimber` does the same for a grown one.
 - `new Breeze(wind).attach(object, treeWind(height))` moves it. Call `breeze.sample(time)` each frame.
+- `sward({ seed, season, style })` makes a square of grass and `carpet(host, squares, { seed, area, spacing })` lays it over the ground.
 - `plant(host, { members, area, seed })` returns a plan and `instances(plan, prototype)` shows it.
 
 Nothing here needs a browser. The kit itself is baked with the same calls in [`kit.config.ts`](kit.config.ts).
