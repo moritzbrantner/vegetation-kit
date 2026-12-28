@@ -47,5 +47,5 @@ export async function haven(id: string) {
   const gltf = await fetchPinned(`${base}/gltf/1k/${id}/${id}_1k.gltf`);
   const bin = await fetchPinned(`${base}/gltf/8k/${id}/${id}.bin`).catch(() => fetchPinned(`${base}/gltf/4k/${id}/${id}.bin`));
   const jpg = (map: string) => fetchPinned(`${base}/jpg/1k/${id}/${id}_${map}_1k.jpg`);
-  return { gltf, bin, jpg, alpha: () => fetchPinned(`${base}/png/1k/${id}/${id}_alpha_1k.png`) };
+  return { gltf, bin, jpg, alpha: () => fetchPinned(`${base}/png/1k/${id}/${id}_${id === "periwinkle_plant" ? "opacity" : "alpha"}_1k.png`) };
 }
