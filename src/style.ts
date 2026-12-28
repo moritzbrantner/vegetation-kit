@@ -14,8 +14,8 @@ export type Style = "natural" | "storybook" | "painterly" | "ink";
 export const STYLES: Record<Style, { title: string; note: string }> = {
   natural: { title: "Natural", note: "Scanned leaves and bark with relief, and light that shines through." },
   storybook: { title: "Storybook", note: "No cut-out cards at all. Leaves join into solid, folded clumps in three clear tones." },
-  painterly: { title: "Painterly", note: "Gouache strokes, larger dabs, warm lights and cool shadows." },
-  ink: { title: "Ink", note: "Pen lines and hatching over pale washes, with a drawn outline." },
+  painterly: { title: "Painterly", note: "Gouache strokes and larger dabs: orange and lemon in the sun, blue and violet in the shade." },
+  ink: { title: "Ink", note: "Black for shade, bare paper for light, pen hatching and a drawn outline. A thin wash tells the season." },
 };
 type RGB = [number, number, number];
 type Kind = "crown" | "herb" | "grown" | "wood" | "stone" | "coat" | "other";
@@ -105,16 +105,20 @@ function cards(geometry: THREE.BufferGeometry, material: string, finishes: Finis
   return [...groups.values()];
 }
 
-/** Colours a style makes of a natural one. */
-function grade(c: RGB, style: Style, chance: number): RGB {
+/** Colours a style makes of a natural one. `lit` says how far a leaf faces the sun, from -1 to 1. */
+function grade(c: RGB, style: Style, chance: number, lit = 0.3): RGB {
   const l = bright(c);
-  if (style === "painterly") { // Dabs of ochre, green and blue lie side by side, as gouache is laid.
-    const k = 0.7 + 0.66 * ((chance * 17.7) % 1), warm = smooth(0.03, 0.2, l), dab = (chance * 41.3) % 1;
-    c = mix(c, dab < 0.3 ? [l * 1.75, l * 1.05, l * 0.25] : dab < 0.55 ? [l * 0.35, l * 1.0, l * 1.45] : [l * 0.7, l * 1.25, l * 0.4], 0.42);
-    return scale(mix(mix(c, [l * 0.55, l * 0.95, l * 1.5], 0.32 * (1 - warm)), [c[0] * 1.35 + 0.02, c[1] * 1.16, c[2] * 0.75], warm * 0.75), k * 1.2);
+  if (style === "painterly") { // Orange and lemon where the sun falls, blue and violet where it does not, laid side by side as gouache is.
+    const k = 0.78 + 0.5 * ((chance * 17.7) % 1), dab = (chance * 41.3) % 1, sun = smooth(-0.35, 0.65, lit + (dab - 0.5) * 0.7), turned = c[0] > c[1] * 1.05;
+    const warm: RGB = turned ? [l * 2.5, l * 0.95, l * 0.12] : dab < 0.35 ? [l * 2.1, l * 1.25, l * 0.1] : [l * 1.15, l * 1.3, l * 0.12], cool: RGB = turned ? [l * 1.5, l * 0.35, l * 1.15] : dab < 0.4 ? [l * 0.55, l * 0.5, l * 1.9] : [l * 0.12, l * 0.95, l * 1.35];
+    return scale(mix(mix(c, cool, 0.72 * (1 - sun)), warm, 0.62 * sun), k * (0.85 + 0.75 * sun));
   }
-  if (style === "ink") { const top = Math.max(c[0], c[1], c[2], 0.001), pure: RGB = [c[0] / top, c[1] / top, c[2] / top], strength = 0.5 + 0.22 * ((chance * 11.3) % 1); return scale(mix([0.94, 0.9, 0.82], mix(pure, [1, 1, 1], 0.24), strength), 0.72 + 0.34 * smooth(0, 0.18, l)); }
-  if (style === "storybook") { const s = c[0] > c[1] ? 1.34 : 1.14; return [Math.max(0, l + (c[0] - l) * s) * 1.08, Math.max(0, l + (c[1] - l) * s) * 1.08, Math.max(0.35 * l, l + (c[2] - l) * s) * 1.08]; }
+  if (style === "ink") { // Pen and paper: shade is ink, light is bare paper, and only a thin wash tells the season.
+    if (lit + (((chance * 23.9) % 1) - 0.5) * 0.9 < 0.02) return scale([0.085, 0.078, 0.075], 0.7 + 0.9 * ((chance * 7.3) % 1));
+    const top = Math.max(c[0], c[1], c[2], 0.001), pure: RGB = [c[0] / top, c[1] / top, c[2] / top], wash = (c[0] > c[1] * 1.05 ? 0.62 : 0.2) * (0.6 + 0.8 * ((chance * 11.3) % 1));
+    return mix([0.97, 0.94, 0.87], pure, wash);
+  }
+  if (style === "storybook") { const s = c[0] > c[1] ? 1.5 : 1.55; return [Math.max(0.12 * l, l + (c[0] - l) * s) * 1.02, Math.max(0, l + (c[1] - l) * s) * 1.02, Math.max(0.2 * l, l + (c[2] - l) * s) * 1.02]; }
   return c;
 }
 
@@ -171,8 +175,8 @@ function foliage(geometry: THREE.BufferGeometry, list: Card[], kind: Kind, sourc
     let c = seasonal(card.colour, season, kind === "herb" && season === "autumn" ? card.chance * 0.5 + 0.5 : card.chance, { ...wilt, up: Math.abs(card.normal.y) * (kind === "herb" ? 0.32 : 0.8) });
     if (kind === "herb" && season === "autumn") c = mix(card.colour, c, 0.55);
     if (kind === "crown" && source.name !== SPRAY_MATERIAL) c = scale(c, evergreen ? 1.2 : season === "summer" ? 1.45 : 1.15);
-    c = grade(c, style, card.chance);
-    const factor: RGB = style === "ink" ? c : [c[0] / Math.max(0.02, card.texture[0]), c[1] / Math.max(0.02, card.texture[1]), c[2] / Math.max(0.02, card.texture[2])], grown = (style === "painterly" ? (source.name === SPRAY_MATERIAL ? 1.25 : 1.5) : 1) * (kind === "crown" && !evergreen ? now.size : 1);
+    c = grade(c, style, card.chance, kind === "crown" ? card.normal.dot(SUN) : 0.45);
+    const factor: RGB = style === "ink" ? c : [c[0] / Math.max(0.02, card.texture[0]), c[1] / Math.max(0.02, card.texture[1]), c[2] / Math.max(0.02, card.texture[2])], grown = (style === "painterly" ? (source.name === SPRAY_MATERIAL ? 1.4 : 1.5) : 1) * (kind === "crown" && !evergreen ? now.size : 1);
     for (const i of card.vertices) {
       v.fromBufferAttribute(position, i);
       if (kind === "crown" && grown !== 1) { v.sub(card.centre).multiplyScalar(grown).add(card.centre); position.setXYZ(i, v.x, v.y, v.z); }
@@ -242,7 +246,10 @@ function solid(geometry: THREE.BufferGeometry, source: THREE.MeshStandardMateria
   }
   const made = new THREE.Mesh(geometry, own);
   made.name = name;
+  if (style === "painterly" && source.name === "vegetation-ground") own.color.setRGB(1.35, 1.5, 0.7);
   if (style !== "ink") return [made];
+  if (source.name === "vegetation-moss") { own.map = null; own.color.setRGB(0.32, 0.31, 0.29); }
+  if (GROUND[source.name]) { own.color.setRGB(1.35, 1.38, 1.5); return [made]; } // Bare paper. A contour would run along every fold of the land.
   if (color && kind === "wood") { // Wash instead of wood colour.
     const values: number[] = [];
     for (let i = 0; i < position.count; i++) { const c = grade([color.getX(i), color.getY(i), color.getZ(i)], "ink", 0.3); values.push(Math.min(1, c[0]), Math.min(1, c[1]), Math.min(1, c[2]), 1); }
@@ -275,7 +282,7 @@ function blossom(object: THREE.Object3D, inverse: THREE.Matrix4, options: DressO
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh || kindOf((mesh.material as THREE.Material).name) !== "crown" || /^Leaves_Core/.test((mesh.material as THREE.Material).name)) return;
     const geometry = mesh.geometry.clone().applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)), box = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position as THREE.BufferAttribute), middle = box.getCenter(new THREE.Vector3()), up = new THREE.Vector3(0, 1, 0);
-    const list = cards(geometry, (mesh.material as THREE.Material).name, options.finishes, "blossom"), usual = Math.min(3, 5200 / list.length);
+    const list = cards(geometry, (mesh.material as THREE.Material).name, options.finishes, "blossom"), usual = Math.min(3, 3200 / list.length);
     for (const card of list) {
       const across = Math.max(0.3, card.size);
       for (let k = 0; k < usual + rng() - 1; k++) {
@@ -427,7 +434,7 @@ function storybookFoliage(crown: { cards: Card[]; geometry: THREE.BufferGeometry
       // Berries and flowers on a few cards must not colour a whole clump.
       let colour = grade(seasonal(mix(mean, whole, 0.8), season, pick.chance, { evergreen, palette, up: 0 }), "storybook", pick.chance);
       if (bloom && rng() < 0.8) colour = rgb(rng.pick(["#f3b9cb", "#f7d3dc", "#eea3bd"]));
-      clump(body, points, scale(colour, rng.range(0.9, 1.12) * (evergreen ? 1.2 : season === "summer" ? 1.55 : 1.15)), wind, rng, leaves, Math.min(0.42, cell * 0.34), now.snow > 0, options.coarse);
+      clump(body, points, scale(colour, rng.range(0.9, 1.12) * (evergreen ? 1.2 : season === "summer" ? 1.3 : 1.05)), wind, rng, leaves, Math.min(0.42, cell * 0.34), now.snow > 0, options.coarse);
     }
   }
   return [body, leaves].flatMap((f, i) => (f.position.length ? [f.mesh(i ? "folded-leaves" : "clumps", i === 1)] : []));
@@ -449,17 +456,21 @@ export function dressClimber(climber: Climber, options: DressOptions & ClimberMe
     const own = leafMesh.material as THREE.MeshStandardMaterial;
     own.userData.leaf = true;
     if (style !== "natural") { // The atlas is neutral, so the style's colours go into the vertices.
-      const { color } = leafMesh.geometry.attributes, values: number[] = [];
-      for (let i = 0; i < color.count; i++) { const c = grade([color.getX(i) * LEAF_LEVEL, color.getY(i) * LEAF_LEVEL, color.getZ(i) * LEAF_LEVEL], style, ((Math.floor(i / 5) * 0.618) % 1)), k = style === "ink" ? 1 : 1 / LEAF_LEVEL; values.push(c[0] * k, c[1] * k, c[2] * k, 1); }
+      const { color, normal, _wind } = leafMesh.geometry.attributes, values: number[] = [], n = new THREE.Vector3();
+      let serial = 0, lit = 0.3;
+      for (let i = 0; i < color.count; i++) {
+        // All corners of a leaf share its colour, so the style decides once for each leaf.
+        if (!i || color.getX(i) !== color.getX(i - 1) || color.getY(i) !== color.getY(i - 1) || _wind.getZ(i) !== _wind.getZ(i - 1)) { serial++; lit = n.fromBufferAttribute(normal, i).dot(SUN); }
+        const c = grade([color.getX(i) * LEAF_LEVEL, color.getY(i) * LEAF_LEVEL, color.getZ(i) * LEAF_LEVEL], style, (serial * 0.618) % 1, lit), k = style === "ink" ? 1 : 1 / LEAF_LEVEL; values.push(c[0] * k, c[1] * k, c[2] * k, 1); }
       leafMesh.geometry.setAttribute("color", paint(values, 4));
     }
   }
   if (solidLeaves && climber.species.leaf) {
-    const { species } = climber, leaf = species.leaf!, now = SEASONS[season], facets = new Facets(), beads = new Facets(), rng = random(`${climber.seed}/solid`), share = (leaf.cell === "pinnate" || leaf.cell === "creeper" ? 0.44 : leaf.size[1] < 0.12 ? 0.24 : 0.36) / (level * 1.6 + 1), aim = new THREE.Vector3(), base = new THREE.Vector3(), shape = leaf.cell === "ivy" ? "ivy" : leaf.cell === "heart" ? "heart" : "oval";
+    const { species } = climber, leaf = species.leaf!, now = SEASONS[season], facets = new Facets(), beads = new Facets(), rng = random(`${climber.seed}/solid`), share = (leaf.cell === "pinnate" || leaf.cell === "creeper" ? 0.44 : leaf.size[1] < 0.12 ? 0.19 : 0.32) / (level * 1.6 + 1), aim = new THREE.Vector3(), base = new THREE.Vector3(), shape = leaf.cell === "ivy" ? "ivy" : leaf.cell === "heart" ? "heart" : "oval";
     for (const site of climber.leaves) {
       if (site.born >= age) break;
       if ((site.shade * 13.7) % 1 >= share || (species.autumn && (site.shade * 29.3) % 1 >= now.leaves)) continue;
-      const grown = 0.2 + 0.8 * smooth(0, 0.07, age - site.born), size = site.size * grown * (leaf.cell === "pinnate" ? 1.35 : 1.95) * (level ? 1.2 + level * 0.25 : 1);
+      const grown = 0.2 + 0.8 * smooth(0, 0.07, age - site.born), size = site.size * grown * (leaf.cell === "pinnate" ? 1.35 : 2.1) * (level ? 1.2 + level * 0.25 : 1);
       aim.subVectors(site.tip, site.base).normalize(); base.copy(site.foot).lerp(site.base, grown).addScaledVector(site.normal, 0.008 + size * 0.08);
       let c = leafColour(climber, site, age);
       if (species.autumn && now.turn > 0) c = mix(c, rgb(species.autumn[Math.floor(site.shade * species.autumn.length)]), Math.min(1, now.turn * 1.1 - (1 - site.light) * 0.35));

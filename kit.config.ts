@@ -1,9 +1,9 @@
 import { type BuildContext, defineKit, type MadePiece, measure, type Piece, reduce } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import { sources } from "./kit.sources.ts";
-import { boughs, bush, BUSHES, type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, kindOf, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, sparse, SPRAYS, type Style, STYLES, sward, tree, TREES, treeWind, valley, windData, windWeights } from "./src/index.ts";
+import { bush, BUSHES, type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, SPRAYS, type Style, STYLES, sward, tree, TREES, treeWind, valley, windData, windWeights } from "./src/index.ts";
 
-const groups = ["climbers", "sprays", "trees", "old-growth", "pines", "ground", "stone", "scans"], styles = Object.keys(STYLES) as Style[];
+const groups = ["climbers", "sprays", "trees", "ground", "stone", "scans"], styles = Object.keys(STYLES) as Style[];
 /** The source a piece comes from, by its key. */
 const sourceOf = (key: string) => (key.startsWith("greyhaven.marshal-house") ? "marshal-house" : key.split(".")[0]);
 const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
@@ -22,14 +22,31 @@ function attachment(climber: Climber, host?: string) {
 function coarse({ attributes: { position }, index }: THREE.BufferGeometry) {
   return { vertices: Array.from({ length: position.count }, (_, i) => [position.getX(i), position.getY(i), position.getZ(i)].map((v) => Math.round(v * 1000) / 1000)), triangles: Array.from({ length: index!.count / 3 }, (_, i) => [0, 1, 2].map((k) => index!.getX(i * 3 + k))) };
 }
-/** Round a shape to what an eye can tell apart: half a millimetre, a quarter of a degree, half a texel, one step of a screen colour. It packs to about half. */
-function rounded<T extends THREE.Object3D>(object: T): T {
+/** The nearest direction on a grid of 1/64 that is still of length one, as glTF asks. */
+const directions = new Map<number, [number, number, number]>();
+function direction(x: number, y: number, z: number): [number, number, number] {
+  const n = 64, l = Math.hypot(x, y, z) || 1, v = [x / l, y / l, z / l], at = v.map((c) => Math.round(c * n)), id = ((at[0] + n) * 129 + at[1] + n) * 129 + at[2] + n;
+  let best = directions.get(id);
+  if (!best) {
+    let least = Infinity;
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) {
+      const p: [number, number, number] = [(at[0] + a) / n, (at[1] + b) / n, (at[2] + c) / n], off = Math.abs(Math.hypot(...p) - 1), far = a * a + b * b + c * c;
+      if (off < 0.005 && far + off < least) { least = far + off; best = p; }
+    }
+    directions.set(id, best ??= [Math.sign(at[0]), 0, 0]);
+  }
+  return best;
+}
+/** Round a shape to what an eye can tell apart: half a millimetre, a degree, half a texel, one step of a screen colour. Light levels take coarser steps. It packs to about half. */
+function rounded<T extends THREE.Object3D>(object: T, level = 0): T {
   object.traverse((o) => {
     const geometry = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
-    for (const [name, steps] of [["position", 1024], ["normal", 256], ["uv", 1024]] as const) {
+    for (const [name, steps] of [["position", [1024, 512, 256][level]], ["uv", [1024, 1024, 512][level]]] as const) {
       const a = geometry?.getAttribute(name);
       if (a?.array instanceof Float32Array && !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) a.array.forEach((v, i) => { a.array[i] = Math.round(v * steps) / steps; });
     }
+    const normal = geometry?.getAttribute("normal");
+    if (normal?.array instanceof Float32Array && !(normal as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) for (let i = 0; i < normal.count; i++) normal.setXYZ(i, ...direction(normal.getX(i), normal.getY(i), normal.getZ(i)));
     const colour = geometry?.getAttribute("color");
     if (geometry && colour?.array instanceof Float32Array) {
       const bytes = new Uint8Array(colour.count * 4).fill(255), clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
@@ -47,7 +64,7 @@ function levels(climber: Climber, finishes: Finishes, options: Dressed, host?: {
     group.name = climber.name;
     // Every engine finds the tangents of a leaf by itself, and they would be a quarter of the file.
     plant.traverse((o) => { (o as THREE.Mesh).geometry?.deleteAttribute("tangent"); });
-    group.add(rounded(plant));
+    group.add(rounded(plant, level));
     if (host) { const stone = host.object(level); stone.name = "host"; group.add(stone); }
     return { group, growth: plant.userData.growth as unknown };
   };
@@ -83,10 +100,7 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
     const { scene } = await context.load(source.name, id, "lod0"), entry = context.describe(source.name, id) as Record<string, any> | undefined, { family } = source, whole = measure(scene).triangles, steps: [number, number, number][] = whole > 1200 ? [[0.4, 0.012, 12], [0.14, 0.03, 32]] : whole > 260 ? [[0.42, 0.015, 14]] : [];
     if (/Meadow|Marsh|Forest|Ferns/.test(String(family))) windWeights(scene, { height: measure(scene).bounds.max[1], stiffness: 1.6 });
     const levels: { model: THREE.Object3D; distance: number }[] = [];
-    if (source.name === "greyhaven-pines") {
-      windWeights(scene, { height: measure(scene).bounds.max[1] });
-      for (const [share, distance] of [[0.45, 25], [0.2, 60]]) { const far = boughs(scene, share); far.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh && kindOf((mesh.material as THREE.Material).name) === "crown") mesh.geometry = sparse(mesh.geometry, share, id); }); levels.push({ model: far, distance }); }
-    } else for (const [share, error, distance] of steps) levels.push({ model: await reduce(scene, share, error), distance });
+    for (const [share, error, distance] of steps) levels.push({ model: await reduce(scene, share, error), distance });
     yield { separate: true, key: id, title: typeof entry?.title === "string" ? entry.title : capital(id.split(".").at(-1)!.replace(/-/g, " ")), family: typeof family === "string" ? family : Object.entries(family ?? {}).find(([prefix]) => prefix && id.includes(prefix))?.[1] ?? family?.[""] ?? capital(source.name), license: source.license, credit: source.credit, model: scene, levels, collision: /Hosts|wood|stones|trees/i.test(JSON.stringify(family)) ? { boxes: [{ ...measure(scene).bounds, id: "whole" }] } : "none" };
   }
 
@@ -111,7 +125,7 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
       const white = SEASONS[season].snow ? coat(stone.solid, "snow", { amount: 0.9, seed }) : undefined;
       yield {
         separate: true, key: `${key(id)}${tail}`, title: title + note, family: "Grown on a host", tags: [species, style, season], license, credit: `${credit}. Host: Moritz Brantner, asset-tooling`, collision,
-        ...levels(climber, finishes, { style, season }, { key: parts.map((p) => p.key).join(" "), object: (level) => { const all = new THREE.Group(); all.add(dress(stone.levels[level], { style, season, finishes })); if (shell && level < 2) all.add(rounded(dress(green, { style, season, finishes }))); if (white) { const snow = new THREE.Group(); snow.add(white); all.add(rounded(dress(snow, { style, season, finishes }))); } return all; } }),
+        ...levels(climber, finishes, { style, season }, { key: parts.map((p) => p.key).join(" "), object: (level) => { const all = new THREE.Group(); all.add(dress(stone.levels[level], { style, season, finishes })); if (shell && level < 2) all.add(rounded(dress(green, { style, season, finishes }), 1)); if (white) { const snow = new THREE.Group(); snow.add(white); all.add(rounded(dress(snow, { style, season, finishes }))); } return all; } }),
       };
     }
   }
@@ -155,13 +169,13 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   const looksOf: Record<string, [Style, Season][]> = {
     "tree.oak": [["natural", "spring"], ["natural", "autumn"], ["natural", "winter"], ["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]],
     "tree.birch": [["natural", "autumn"], ["storybook", "autumn"], ["painterly", "autumn"]], "tree.beech-young": [["natural", "autumn"], ["storybook", "summer"]],
-    "tree.apple": [["natural", "spring"], ["storybook", "spring"], ["painterly", "spring"], ["ink", "spring"]],
+    "tree.apple": [["natural", "spring"], ["storybook", "spring"]],
     "bush.holly-1": [["natural", "winter"], ["storybook", "summer"], ["ink", "summer"]], "bush.hazel-1": [["natural", "autumn"], ["storybook", "summer"], ["painterly", "summer"]],
   };
   for (const id of [...Object.keys(TREES).map((n) => `tree.${n}`), ...Object.keys(BUSHES).flatMap((n) => [`bush.${n}-1`, `bush.${n}-2`])]) {
     const { levels: bare, wind, height } = await shape(id), name = id.slice(id.indexOf(".") + 1), plan = TREES[name], species = plan?.species ?? BUSHES[name.slice(0, -2)].species;
     for (const [style, season] of [first, ...(looksOf[id] ?? [])]) {
-      const plain = style === "natural" && season === "summer", wear = (level: number) => rounded(dress(bare[level], { style, season, finishes, key: id, coarse: level > 1 })), solid = style === "storybook", steps = solid ? bare.slice(1) : bare;
+      const plain = style === "natural" && season === "summer", wear = (level: number) => rounded(dress(bare[level], { style, season, finishes, key: id, coarse: level > 1 }), level), solid = style === "storybook", steps = solid ? bare.slice(1) : bare;
       yield {
         separate: true, key: plain ? id : `${id}.${style}-${season}`, title: `${plan?.title ?? capital(name.slice(0, -2))}${plain ? "" : `, ${STYLES[style].title.toLowerCase()} ${season}`}`, family: plain ? plan?.family ?? "Bushes" : "Styles and seasons", tags: [species, style, season], license: plan ? license : "MIT AND CC0-1.0", credit: plan ? `${credit}. Wood: Moritz Brantner, asset-tooling` : credit,
         model: wear(solid ? 1 : 0), levels: steps.slice(1).map((_, i) => ({ model: wear(i + (solid ? 2 : 1)), distance: height > 3.2 ? [22, 60][i] : 12 })),
@@ -189,7 +203,7 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   // ---- Grass to lay side by side ----
   for (const [style, season] of [["natural", "summer"], ["natural", "spring"], ["natural", "autumn"], ["natural", "winter"], ["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] as [Style, Season][]) for (const n of style === "natural" && season === "summer" ? [1, 2, 3] : [1]) {
     const patch = (blades: number, joints?: number, breadth?: number) => rounded(new THREE.Group().add(sward({ seed: n, style, season, blades, joints, breadth })));
-    yield { separate: true, key: `cover.sward-${n}.${style}-${season}`, title: `Grass, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Grass by the metre", tags: [style, season, "grass"], license: "MIT", credit: "Moritz Brantner", collision: "none", model: patch(270), levels: [{ model: patch(110, 2, 2), distance: 8 }, { model: patch(45, 1, 3.6), distance: 20 }], data: { wind: windData(grassWind(0.3)), style, season, fits: "a square of 1.3 m, laid 0.9 m apart and turned at random" } };
+    yield { separate: true, key: `cover.sward-${n}.${style}-${season}`, title: `Grass, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Grass by the metre", tags: [style, season, "grass"], license: "MIT", credit: "Moritz Brantner", collision: "none", model: patch(760), levels: [{ model: patch(330, 2, 1.7), distance: 8 }, { model: patch(130, 1, 3), distance: 20 }], data: { wind: windData(grassWind(0.3)), style, season, fits: "a square of 1.3 m, laid 0.9 m apart and turned at random" } };
   }
 
   // ---- One planted place as data ----
@@ -198,9 +212,9 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   stand.add(dress(new THREE.Group().add(land.mesh), { style: "natural", season: "summer", finishes }));
   // The woody plants stand in the model at their lightest. Herbs and grass are in the plan only.
   const woody = plan.filter((p) => /^(tree|bush)\./.test(p.key)), light = new Map<string, THREE.Object3D>();
-  for (const { key: id } of woody) if (!light.has(id)) light.set(id, rounded(dress((await shape(id)).levels.at(-1)!, { style: "natural", season: "summer", finishes, key: id })));
+  for (const { key: id } of woody) if (!light.has(id)) light.set(id, rounded(dress((await shape(id)).levels.at(-1)!, { style: "natural", season: "summer", finishes, key: id }), 2));
   for (const { key: id, position, normal, turn, scale } of woody) { const made = light.get(id)!.clone(); void normal; made.position.fromArray(position); made.rotation.y = turn; made.scale.setScalar(scale); stand.add(made); }
   yield { key: "plan.stream-valley", title: "Stream valley with its planting plan", family: "Planting plans", license, credit: `${credit}, ground by ambientCG (CC0)`, collision: { mesh: coarse(ground(34, height, { segments: 34 }).mesh.geometry) }, model: stand, data: { plan: planData(plan), water: 0 } };
 }
 
-export default defineKit({ name: "vegetation-kit", title: "Vegetation", sources, budget: { triangles: 420_000, materials: 14, megabytes: 300 }, pieces });
+export default defineKit({ name: "vegetation-kit", title: "Vegetation", sources, budget: { triangles: 420_000, materials: 14, megabytes: 300 }, grounds: [], pieces });

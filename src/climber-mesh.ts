@@ -44,7 +44,7 @@ export type Blade = {
   colour: RGB; tip?: RGB; wind: [number, number, number];
 };
 const p = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3(), side = new THREE.Vector3(), back = new THREE.Vector3();
-/** A leaf with a crease and a bend. `rows` 0 is a flat pyramid of four triangles, more rows bend better. */
+/** A leaf with a crease and a bend. `rows` 0 is a flat pyramid of four triangles, more rows bend better, and -1 is a plain card for the distance. */
 export function blade(sheet: Sheet, b: Blade) {
   const { u0, u1, v0, v1 } = cell(b.cell, b.shape), first = sheet.count, w = b.mirrored ? -1 : 1, mass = b.mass ?? b.normal;
   side.crossVectors(b.aim, b.normal).normalize();
@@ -56,6 +56,7 @@ export function blade(sheet: Sheet, b: Blade) {
     const c = b.tip ? mix(b.colour, b.tip, y) : b.colour;
     sheet.vertex(p, n, t, w, u0 + (u1 - u0) * (x * w + 0.5), v0 + (v1 - v0) * y, c, [b.wind[0], b.wind[1] * y, b.wind[2]]);
   };
+  if (b.rows < 0) { point(-0.5, 0); point(0.5, 0); point(0.5, 1); point(-0.5, 1); sheet.index.push(first, first + 1, first + 2, first, first + 2, first + 3); return; }
   if (b.rows === 0) {
     point(-0.5, 0); point(0.5, 0); point(0.5, 1); point(-0.5, 1); point(0, 0.5);
     sheet.index.push(first, first + 1, first + 4, first + 1, first + 2, first + 4, first + 2, first + 3, first + 4, first + 3, first, first + 4);
@@ -131,7 +132,7 @@ function stems(climber: Climber, age: number, level: number) {
       rings = fine;
     }
     rings = straighten(rings, [0.002, 0.006, 0.014][level], [0.3, 0.5, 0.9][level]);
-    const sides = Math.max(3, Math.round((thick > 0.03 ? 10 : thick > 0.012 ? 7 : thick > 0.006 ? 5 : 3) / (1 + level * 0.6))), turns = Math.max(1, Math.round((thick * Math.PI * 2) / tile)), stretch = turns / Math.max(tile * turns, thick * Math.PI * 2);
+    const sides = Math.max(3, Math.round((thick > 0.03 ? 9 : thick > 0.012 ? 6 : thick > 0.006 ? 4 : 3) / (1 + level * 0.6))), turns = Math.max(1, Math.round((thick * Math.PI * 2) / tile)), stretch = turns / Math.max(tile * turns, thick * Math.PI * 2);
     const lobes = level === 0 && thick > 0.009 ? 1 : 0, offset = (id * 2.399) % 6.283, forward = new THREE.Vector3(), out = new THREE.Vector3(), across = new THREE.Vector3(), radial = new THREE.Vector3(), round = new THREE.Vector3(), at = new THREE.Vector3(), normal = new THREE.Vector3();
     rings.forEach((ring, k) => {
       const a = rings[Math.max(0, k - 1)].at, b = rings[Math.min(rings.length - 1, k + 1)].at, first = sheet.count;
@@ -170,8 +171,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 function foliage(climber: Climber, age: number, level: number, season: Season) {
   const sheet = new Sheet(), when: number[] = [], { species, nodes } = climber, { leaf, bloom } = species, now = SEASONS[season], evergreen = !species.autumn;
   if (!leaf) return { sheet, when };
-  // Under a dense sheet of small leaves most of a plant is hidden, so a good third of them stays away.
-  const share = level === 0 ? (leaf.cluster ? 0.62 : 1) : level === 1 ? 0.36 : leaf.cluster ? 0.16 : 0.26, bigger = level === 0 ? (leaf.cluster ? 1.2 : 1) : level === 1 ? 1.55 : leaf.cluster ? 3 : 1.6, tall = leaf.cell === "pinnate";
+  // Under a dense sheet of small leaves most of a plant is hidden, so almost half of them stays away.
+  const share = level === 0 ? (leaf.cluster ? 0.53 : 1) : level === 1 ? 0.31 : leaf.cluster ? 0.16 : 0.26, bigger = level === 0 ? (leaf.cluster ? 1.28 : 1) : level === 1 ? 1.66 : leaf.cluster ? (leaf.cell === "oval" ? 1.9 : 3) : 1.6, tall = leaf.cell === "pinnate";
   const keep = evergreen ? 1 : now.leaves, aim = new THREE.Vector3(), normal = new THREE.Vector3(), base = new THREE.Vector3(), slip = new THREE.Vector3();
   for (const site of climber.leaves) {
     if (site.born >= age) break;
@@ -196,7 +197,7 @@ function foliage(climber: Climber, age: number, level: number, season: Season) {
       for (const [end, k] of [[site.foot, 0], [base, 1]] as const) for (const x of [-1, 1]) sheet.vertex(p.copy(end).addScaledVector(wide, x), node.normal, slip, 1, u + x * 0.0004, v, c, [wind[0], 0, wind[2] + 0 * k]);
       sheet.index.push(first, first + 1, first + 3, first, first + 3, first + 2);
     }
-    blade(sheet, { base, aim, normal, mass: node.normal, length: size * (cluster ? 1 : 1), width: size * (cluster ? 1 : leaf.aspect), cell: cluster || leaf.cell, shape: site.shape, mirrored: site.mirrored, rows: level > 0 ? 0 : tall ? 4 : leaf.size[1] > 0.15 ? 2 : 0, fold: 0.1, curl: leaf.curl * (0.6 + site.shade * 0.8), colour: lit, wind });
+    blade(sheet, { base, aim, normal, mass: node.normal, length: size * (cluster ? 1 : 1), width: size * (cluster ? 1 : leaf.aspect), cell: cluster || leaf.cell, shape: site.shape, mirrored: site.mirrored, rows: level > 0 ? -1 : tall ? 3 : leaf.size[1] > 0.15 ? 2 : 0, fold: 0.1, curl: leaf.curl * (0.6 + site.shade * 0.8), colour: lit, wind });
     when.push(site.born, sheet.index.length);
   }
   if (bloom && now.bloom === bloom.season) for (const site of climber.blooms) {

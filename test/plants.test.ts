@@ -251,3 +251,7 @@ test("winter takes the leaves of a hazel and leaves its stems, and holly keeps i
   expect(cards("hazel", "winter")).toBeLessThan(cards("hazel", "summer") * 0.06);
   expect(cards("holly", "winter")).toBe(cards("holly", "summer"));
 });
+test("the planter leaves pieces out that already wear another season", () => {
+  const members = community(["tree.birch", "tree.birch-3", "tree.birch.storybook-autumn", "tree.beech-young.natural-autumn", "tree.beech-young", "bush.hazel-1", "bush.hazel-1.ink-summer"]);
+  expect(members.flatMap((m) => m.keys).sort()).toEqual(["bush.hazel-1", "tree.beech-young", "tree.birch", "tree.birch-3"]);
+});

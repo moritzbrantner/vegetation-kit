@@ -3,6 +3,7 @@
 // boughs, on which the leaves are just as large.
 import { random, type Random } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
+import { cloud } from "./coat.ts";
 import { cellOf, SPRAY_MEAN, type SprayName, SPRAYS } from "./sprays.ts";
 
 export const SPRAY_MATERIAL = "vegetation-sprays";
@@ -29,15 +30,16 @@ export function leaves({ species, twigs, height, seed, far = false, share = 1, s
     face.crossVectors(side, way).normalize(); if (face.dot(up) < 0) face.negate();
     // Nothing grows into the ground.
     const low = Math.min(0, way.y) * size - Math.abs(side.y) * size * 0.5, foot = p2.copy(twig.foot); foot.y = Math.max(foot.y, 0.01 - low);
-    const shade = (0.42 + 0.66 * smooth(0.2, 1, twig.depth)) * rng.range(0.86, 1.14), turn = rng() ** 2 * (own.vary ?? 0.4);
-    c.copy(base).lerp(rng() < 0.6 ? warm : cool, turn).multiplyScalar(shade / SPRAY_LEVEL * 1.12);
+    // Shade and hue drift over the crown from bough to bough. Were every card its own colour, each would read as one giant leaf from afar.
+    const drift = cloud(twig.foot.x * 0.55, twig.foot.y * 0.55, twig.foot.z * 0.55, 7), shade = (0.36 + 0.72 * smooth(0.2, 1, twig.depth)) * (0.86 + 0.28 * drift) * rng.range(0.95, 1.05), hue = cloud(twig.foot.x * 0.9, twig.foot.y * 0.9, twig.foot.z * 0.9, 23) - 0.5 + rng.range(-0.08, 0.08);
+    c.copy(base).lerp(hue > 0 ? warm : cool, Math.min(1, Math.abs(hue) * 1.5) * (own.vary ?? 0.4)).multiplyScalar(shade / SPRAY_LEVEL * 1.12);
     const sway = Math.min(1, Math.max(0, twig.foot.y / height)) ** 2, phase = (Math.floor(twig.foot.x * 0.7) * 0.37 + Math.floor(twig.foot.z * 0.7) * 0.61 + Math.floor(twig.foot.y * 0.8) * 0.23) % 1;
     [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]].forEach(([x, y], q) => {
       const v = k * 4 + q, u = flip ? 0.5 - x : 0.5 + x;
       p.copy(foot).addScaledVector(side, x * size).addScaledVector(way, y * size - size * 0.03).addScaledVector(face, -y * y * size * 0.1);
       p.toArray(position, v * 3);
       // The light of the whole mass, with the lie of the twig and the bend of its rim in it.
-      n.copy(twig.out).multiplyScalar(0.85).addScaledVector(face, 0.75).addScaledVector(side, x * 0.5).addScaledVector(way, (y - 0.4) * 0.45); n.y += 0.25; n.normalize().toArray(normal, v * 3);
+      n.copy(twig.out).addScaledVector(face, 0.24).addScaledVector(side, x * 0.35).addScaledVector(way, (y - 0.4) * 0.35); n.y += 0.25; n.normalize().toArray(normal, v * 3);
       uv.set([cell[0] + (cell[2] - cell[0]) * u, cell[3] + (cell[1] - cell[3]) * y], v * 2);
       colour.set([c.r, c.g, c.b, 1].map((w) => Math.round(Math.min(1, Math.max(0, w)) * 255)), v * 4);
       wind.set([Math.round(sway * 255), Math.round(y * 0.8 * 255), Math.round((((phase + 1) % 1) * 0.5) * 255), 0], v * 4);

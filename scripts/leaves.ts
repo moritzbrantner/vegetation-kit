@@ -228,7 +228,7 @@ export function spray(canvas: Canvas, box: number[], leaves: Sprite[], rng: Rand
     }
   }
   strokes.sort((a, b) => a.z - b.z);
-  strokes.forEach((s, i) => { const depth = i / Math.max(1, strokes.length - 1); lay(canvas, s.leaf, { ...s.stroke, stretch: options.narrow ?? 1, shade: 0.56 + 0.52 * depth + rng.range(-0.13, 0.13) }, box); });
+  strokes.forEach((s, i) => { const depth = i / Math.max(1, strokes.length - 1); lay(canvas, s.leaf, { ...s.stroke, stretch: options.narrow ?? 1, shade: 0.4 + 0.72 * depth + rng.range(-0.22, 0.22) }, box); });
   const lengths = strokes.map((s) => s.stroke.length / w).sort((a, b) => a - b);
   return { leaves: strokes.length, share: lengths[lengths.length >> 1] };
 }
@@ -262,6 +262,6 @@ export function bough(canvas: Canvas, box: number[], twigs: Sprite[], rng: Rando
   }
   for (const t of [0.12, 0.3, 0.46, 0.62]) { const [x, y] = spine[Math.round(t * 8)]; places.push({ x, y, angle: rng.range(-0.5, 0.5), z: rng.range(0.3, 1), length }); }
   places.sort((a, b) => a.z - b.z);
-  places.forEach((p, i) => lay(canvas, rng.pick(twigs), { x: p.x, y: p.y, angle: p.angle, length: p.length, flip: rng() < 0.5, shade: 0.62 + (0.42 * i) / places.length, shadow: 0.45, tilt: [Math.sin(p.angle) * 0.25, rng.range(-0.15, 0.25)] }, box));
+  places.forEach((p, i) => lay(canvas, rng.pick(twigs), { x: p.x, y: p.y, angle: p.angle, length: p.length, flip: rng() < 0.5, shade: 0.5 + (0.6 * i) / places.length, shadow: 0.55, tilt: [Math.sin(p.angle) * 0.25, rng.range(-0.15, 0.25)] }, box));
 }
 export { random };

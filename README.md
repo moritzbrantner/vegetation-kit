@@ -22,8 +22,8 @@ Plants that find their own way. Climbers grow over any triangle mesh, moss and s
 | --- | --- |
 | Natural | Scanned leaves and bark with relief. Light shines through leaves. |
 | Storybook | No cut-out cards at all. Leaves become solid folded shapes and faceted clumps in three tones. |
-| Painterly | Broad gouache strokes, larger leaves, and dabs of ochre, green and blue side by side. Crowns are lit as one round mass. |
-| Ink | Pen lines and hatching over pale washes, with a drawn contour. |
+| Painterly | Broad gouache strokes and larger leaves. Orange and lemon where the sun falls, blue and violet in the shade. Crowns are lit as one round mass. |
+| Ink | Black leaves for shade, bare paper for light, pen lines and hatching, and a drawn contour. Only a thin wash tells the season. |
 
 Spring brings young leaves and blossom, autumn turns and thins the leaves, winter bares the trees and lays snow. Evergreens stay green.
 
@@ -110,8 +110,8 @@ The texture sets are made by `bun scripts/prepare.ts` from downloads that are pi
 - Moss and snow are shells over the surface. They do not fall off and they do not fill gaps between stones.
 - The season of a scanned herb is a change of colour and number. It does not grow new shapes.
 - Trees have the wooden frames of asset-tooling. Their crowns are flat cards, so they look best from about three metres.
-- Conifers keep their shipped needles. They have not been rebuilt like the broadleaf trees.
-- The release is about 230 MB of plain glTF with KTX2 textures. The page loads a packed copy. Climbers take a good third of the kit and have up to 135,000 triangles each.
+- There are no conifers yet. Their needles need the same rebuilding as the leaves of the broadleaf trees.
+- The release is about 200 MB of plain glTF with KTX2 textures. The page loads a packed copy. Climbers take a good third of the kit and have up to 120,000 triangles each.
 - Planting looks at the ground below each plant. It does not simulate years of competition.
 
 ## Licences

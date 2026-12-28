@@ -23,7 +23,9 @@ const rows: Row[] = [
   { title: "Tall grass", from: /^scan\.wild-grass-/, layer: "cover", radius: 0.4, density: 90, scale: [1.7, 2.6], slope: steep, light: [0.4, 0.6, 2, 3], moisture: [-1, 0, 0.5, 0.66], lean: 0.8 },
   { title: "Grass", from: /^scan\.(wild-grass|grass)-/, layer: "cover", radius: 0.17, density: 420, scale: [0.9, 1.5], slope: steep, light: [0.15, 0.35, 2, 3], moisture: [0.05, 0.15, 0.75, 0.9], lean: 0.7 },
 ];
-/** The community out of whatever pieces are at hand. */
+/** Pieces that wear another style or season than the rest, such as `tree.birch.storybook-autumn`. */
+const dressed = /\.(natural|storybook|painterly|ink)-(spring|summer|autumn|winter)$/;
+/** The community out of whatever pieces are at hand. The planter dresses plain pieces itself, so those already dressed stay out. */
 export function community(keys: string[], only?: (row: Row) => boolean): Member[] {
-  return rows.filter((row) => !only || only(row)).flatMap(({ from, ...row }) => { const found = keys.filter((k) => from.test(k)); return found.length ? [{ ...row, keys: found }] : []; });
+  return rows.filter((row) => !only || only(row)).flatMap(({ from, ...row }) => { const found = keys.filter((k) => from.test(k) && !dressed.test(k)); return found.length ? [{ ...row, keys: found }] : []; });
 }

@@ -234,9 +234,6 @@ await tile("vegetation-soil", "ground", "Ground068");
 const G = "greyhaven-trees";
 await barkAtlas(G, `${G}.kit.oak`, "Greyhaven_Trees_Bark", "trees", 2, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark010", relief: 0.8 }, "0,0": { scan: "Bark010", relief: 0.7, keep: 0.75 } });
 await barkAtlas("village-garden", "village-garden.kit.apple", "Village_Garden_Bark", "trees", 2, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark007", relief: 0.9 }, "0,0": { scan: "Bark010", relief: 0.7, keep: 0.75 } });
-await barkAtlas("greyhaven-old-growth", "greyhaven-old-growth.kit.ancient-oak", "Greyhaven_Old_Growth_Bark", "old-growth", 4, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark010", moss: true }, "2,1": { scan: "Bark014" }, "3,1": { scan: "Bark002", moss: true }, "0,0": { scan: "Bark002", moss: true }, "1,0": { scan: "Rock064", repeat: 0.5, moss: true } }, 1.5);
-await derived("greyhaven-pines", "greyhaven-pines.kit.spruce", "Greyhaven_Pines_Needles", "pines", { cutout: true, scale: 0.8 });
-await derived("greyhaven-pines", "greyhaven-pines.kit.spruce", "Greyhaven_Pines_Bark", "pines", { cutout: false });
 await derived("greyhaven-meadow", "greyhaven-meadow.kit.flowers-mixed", "Greyhaven_Meadow", "ground", { cutout: true, scale: 0.7 });
 await derived("greyhaven-marsh-plants", "greyhaven-marsh-plants.kit.cattails", "Greyhaven_Marsh", "ground", { cutout: true, scale: 0.7 });
 await derived("greyhaven-forest-floor", "greyhaven-forest-floor.kit.fern", "Greyhaven_Forest_Floor", "ground", { cutout: true, scale: 0.7 });
@@ -301,7 +298,7 @@ async function scanned(): Promise<MadePiece[]> {
       }
       const wind = grassWind(plant.height);
       if (!solid) windWeights(model, { height: plant.height, seed: i + 1 });
-      pieces.push({ key: `scan.${plant.name}-${i + 1}`, title: `${plant.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} ${i + 1}`, family: plant.group, tags: plant.tags, model, license: "CC0-1.0", credit: `Poly Haven, ${plant.id}`, collision: "none", ...(solid ? {} : { levels: [{ model: await reduce(model, 0.42, 0.012), distance: 7 }] }), ...(solid ? {} : { data: { wind: windData(wind) } }) });
+      pieces.push({ key: `scan.${plant.name}-${i + 1}`, title: `${plant.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} ${i + 1}`, family: plant.group, tags: plant.tags, model: solid ? await reduce(model, 0.4, 0.004) : model, license: "CC0-1.0", credit: `Poly Haven, ${plant.id}`, collision: "none", levels: [{ model: await reduce(model, solid ? 0.08 : 0.42, 0.012), distance: solid ? 12 : 7 }], ...(solid ? {} : { data: { wind: windData(wind) } }) });
     }
   }
   return pieces;
