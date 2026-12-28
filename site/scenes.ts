@@ -21,7 +21,7 @@ function floor(size: number, season: Season, style: Style, height: (x: number, z
 const ruin: ShowScene = {
   id: "ruin", title: "The overgrown ruin",
   text: "Six climbers searched this arch for light, hold on to the stone and hang where it ends. Turn the year, grow the ruin back in time, or draw it in another style.",
-  mood: "day", duration: 24, start: 3, ground: "none",
+  mood: "day", duration: 24, start: 3, haze: 0.013, ground: "none",
   camera: { position: [3.1, 1.7, 9.6], target: [-0.1, 1.95, 0], fov: 38 },
   controls: [seasonControl("summer"), styleControl, { key: "age", label: "Growth", type: "range", min: 0.05, max: 1, step: 0.05, value: 1 }, { key: "seed", label: "Seed", type: "seed", value: 1 }, windControl],
   async build(stage, values) {
@@ -60,7 +60,7 @@ const hosts: Record<string, HostPlan> = {
 const growth: ShowScene = {
   id: "growth", title: "Growth over anything",
   text: "The timeline is the plant's age. Every moment is the start of the next one: nothing is replayed, tips search step by step and old stems thicken with all they feed. Change the host or the species and it finds another way.",
-  mood: "day", duration: 16, start: 13, ground: "none",
+  mood: "day", duration: 16, start: 13, haze: 0.014, ground: "none",
   controls: [
     { key: "host", label: "Host", type: "choice", value: "statue", options: Object.entries(hosts).map(([value, { title }]) => ({ value, label: title })) },
     { key: "species", label: "Species", type: "choice", value: "ivy", options: Object.entries(SPECIES).map(([value, { title }]) => ({ value, label: title })) },
@@ -141,7 +141,7 @@ const styles: ShowScene = {
 const wind: ShowScene = {
   id: "wind", title: "One wind for everything",
   text: "Gust fronts cross the meadow and reach tree, grass and curtain in turn. Roots and attached stems stay where they hold. The motion is the foliage wind of render-engine, so a game sees what you see here.",
-  mood: "day", duration: 40, start: 4, ground: "none", camera: { position: [-6.2, 1.9, 10.4], target: [0.5, 2, -0.6], fov: 40 },
+  mood: "day", duration: 40, start: 4, haze: 0.011, ground: "none", camera: { position: [-6.2, 1.9, 10.4], target: [0.5, 2, -0.6], fov: 40 },
   controls: [
     { key: "strength", label: "Strength", type: "range", min: 0, max: 1.6, step: 0.05, value: 0.8, live: true }, { key: "gusts", label: "Gusts", type: "range", min: 0, max: 2, step: 0.1, value: 1.2, live: true }, { key: "spacing", label: "Between gusts", type: "range", min: 6, max: 40, step: 1, value: 14, unit: " m", live: true }, { key: "from", label: "Blows towards", type: "range", min: 0, max: 360, step: 5, value: 20, unit: "°", live: true },
     { key: "weights", label: "Show the wind weights", type: "toggle", value: false },
@@ -172,7 +172,7 @@ const wind: ShowScene = {
 const planting: ShowScene = {
   id: "planting", title: "Who grows where",
   text: "Every species looks for the slope, light and moisture it likes and keeps its distance. Trees settle first and shade the rest. Raise the moisture and the reeds climb the bank, or lay a map over the ground to see what the plants see.",
-  mood: "day", duration: 24, ground: "none", camera: { position: [-5.5, 6.4, 19.5], target: [0.4, 1.2, -1], fov: 40 },
+  mood: "day", duration: 24, haze: 0.009, ground: "none", camera: { position: [-5.5, 6.4, 19.5], target: [0.4, 1.2, -1], fov: 40 },
   controls: [{ key: "moisture", label: "Moisture", type: "range", min: -1, max: 1, step: 0.1, value: 0 }, { key: "light", label: "Light", type: "range", min: -1, max: 1, step: 0.1, value: 0 }, { key: "density", label: "Density", type: "range", min: 0.2, max: 1.4, step: 0.1, value: 1 }, seasonControl("summer"), { key: "map", label: "Lay over the ground", type: "choice", value: "none", options: [{ value: "none", label: "Nothing" }, { value: "moisture", label: "Moisture" }, { value: "light", label: "Light" }, { value: "slope", label: "Slope" }] }, { key: "seed", label: "Seed", type: "seed", value: 3 }],
   async build(stage, values) {
     const seed = number(values, "seed"), season = text(values, "season") as Season, map = text(values, "map"), breeze = new Breeze({ strength: 0.35 }), wearing = { style: "natural" as const, season, finishes: await finishes(stage, "natural", ["climbers", "ground", "scans", "trees", "bushes"]) }, scene = new THREE.Group();
@@ -202,7 +202,7 @@ const planting: ShowScene = {
 const settle: ShowScene = {
   id: "settle", title: "Moss, snow and leaves",
   text: "Moss looks for damp, shaded and level places, snow for open sky, leaves for a ledge to lie on. Turn the sun and watch the moss move to the other side.",
-  mood: "day", ground: "none", camera: { position: [2.2, 1.9, 6.6], target: [0.15, 1.1, 0], fov: 37 },
+  mood: "day", haze: 0.015, ground: "none", camera: { position: [2.2, 1.9, 6.6], target: [0.15, 1.1, 0], fov: 37 },
   controls: [{ key: "moss", label: "Moss", type: "range", min: 0, max: 1, step: 0.05, value: 0.6 }, { key: "snow", label: "Snow", type: "range", min: 0, max: 1, step: 0.05, value: 0 }, { key: "leaves", label: "Fallen leaves", type: "range", min: 0, max: 400, step: 20, value: 160 }, { key: "sun", label: "Sun from", type: "range", min: 0, max: 360, step: 10, value: 40, unit: "°" }, styleControl, { key: "seed", label: "Seed", type: "seed", value: 2 }],
   async build(stage, values) {
     const style = text(values, "style") as Style, seed = number(values, "seed"), a = THREE.MathUtils.degToRad(number(values, "sun")), sun = new THREE.Vector3(Math.cos(a), 0.9, Math.sin(a)), wearing = { style, season: "summer" as Season, finishes: await finishes(stage, style, ["climbers", "stone", "scans", "ground", "trees", "bushes", "old-growth"]) }, scene = new THREE.Group();
@@ -220,7 +220,7 @@ const settle: ShowScene = {
 const house: ShowScene = {
   id: "house", title: "A house and its climbers",
   text: "The same three plants through the year: wisteria flowers along the eaves, ivy keeps the damp corner, creeper turns scarlet on the chimney. Windows stay clear only where a gardener would cut, so cut with the growth slider.",
-  mood: "day", duration: 24, ground: "none", camera: { position: [9.4, 2.5, 11.6], target: [0.4, 2.35, 0.6], fov: 34 },
+  mood: "day", duration: 24, haze: 0.011, ground: "none", camera: { position: [9.4, 2.5, 11.6], target: [0.4, 2.35, 0.6], fov: 34 },
   controls: [seasonControl("spring"), { key: "age", label: "Growth", type: "range", min: 0.1, max: 1, step: 0.05, value: 1 }, { key: "moss", label: "Moss on the roof", type: "range", min: 0, max: 1, step: 0.05, value: 0.45 }, { key: "seed", label: "Seed", type: "seed", value: 1 }, windControl],
   async build(stage, values) {
     const season = text(values, "season") as Season, seed = number(values, "seed"), age = number(values, "age"), breeze = new Breeze({ strength: number(values, "wind") }), [set, parts] = await Promise.all([finishes(stage, "natural", ["climbers", "ground", "scans", "trees", "bushes"]), Promise.all(HOUSE.stones.map((s) => place(stage, s)))]);

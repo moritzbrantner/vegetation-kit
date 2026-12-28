@@ -53,7 +53,8 @@ async function finish(material: string, group: string, input: { colour: Pixels; 
   const add = (path: string, build: () => Pixels, how: "colour" | "cutout" | "ragged" | "normal" | "data", quality?: number) => { jobs.push(make(path, build, how, quality)); return path; };
   if (input.replaces !== false) entry.maps.natural = {
     colour: add(file("natural", "colour"), () => seal(colour.clone()), kind, 220),
-    ...(normal ? { normal: add(file("natural", "normal"), () => normal, "normal") } : {}),
+    // Small herbs do with a small normal map, and bark on a tree with half of one.
+    ...(normal ? { normal: group === "scans" ? add(file("natural", "normal"), () => normal, "data", 230) : add(file("natural", "normal"), () => (/_Bark$/.test(material) ? half(normal) : normal), "normal") } : {}),
     ...(rough ? { rough: add(file("natural", "rough"), () => rough, "data", 150) } : {}),
   };
   entry.maps.painterly = { colour: add(file("painterly", "colour"), () => seal(painterly(colour, { radius: 5 * scale, cutout, seed: material.length, tile: input.tile })), kind) };
@@ -63,6 +64,7 @@ async function finish(material: string, group: string, input: { colour: Pixels; 
   Bun.gc(true);
   console.log(material, `${Math.round(performance.now() / 1000)} s`);
 }
+const half = (from: Pixels) => { const to = new Pixels(from.width / 2, from.height / 2); for (let y = 0; y < to.height; y++) for (let x = 0; x < to.width; x++) for (let k = 0; k < 4; k++) { const at = (dx: number, dy: number) => from.data[((y * 2 + dy) * from.width + x * 2 + dx) * 4 + k]; to.data[(y * to.width + x) * 4 + k] = (at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4; } return to; };
 const roughOf = (canvas: Canvas) => { const p = new Pixels(canvas.width, canvas.height); for (let i = 0; i < canvas.rough.length; i++) p.data.set([1, Math.min(1, Math.max(0.3, canvas.rough[i])), 0, 1], i * 4); return p; };
 const gradedRough = (p: Pixels, low = 0.35) => { const out = new Pixels(p.width, p.height); for (let i = 0; i < p.data.length; i += 4) out.data.set([1, Math.max(low, p.data[i]), 0, 1], i); return out; };
 
@@ -223,7 +225,6 @@ await tile("vegetation-snow", "climbers", "Snow010A", { ragged: true });
 if (preview) process.exit(0);
 await tile("vegetation-ground", "ground", "Ground037");
 await tile("vegetation-soil", "ground", "Ground068");
-await tile("vegetation-path", "ground", "PavingStones138");
 const G = "greyhaven-trees", trees = { oak: { leaves: N.oak, size: 0.108, count: 250, twigs: 17 }, beech: { leaves: N.round, size: 0.092, count: 310, twigs: 18 }, birch: { leaves: N.toothed, size: 0.074, count: 330, twigs: 18 }, alder: { leaves: N.broad, size: 0.09, count: 300, twigs: 17 } };
 await twigAtlas(G, `${G}.kit.oak`, "Greyhaven_Trees_Leaves", "trees", 4, 2, { "0,1": trees.oak, "1,1": trees.oak, "2,1": trees.beech, "3,1": trees.beech, "0,0": trees.birch, "1,0": trees.birch, "2,0": trees.alder, "3,0": trees.alder }, 0.9);
 await barkAtlas(G, `${G}.kit.oak`, "Greyhaven_Trees_Bark", "trees", 2, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark010", relief: 0.8 }, "0,0": { scan: "Bark010", relief: 0.7, keep: 0.75 } });

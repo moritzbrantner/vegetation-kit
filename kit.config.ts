@@ -69,7 +69,7 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
     { id: "ivy-statue", title: "Ivy on a guardian", species: "ivy", parts: [{ key: "monuments.kit.statue" }], roots: 2, seed: 6, vigour: 0.7, moss: 0.4, looks: [["ink", "summer"]] },
     { id: "fig-pillar", title: "Strangler roots on a pillar", species: "fig", parts: [{ key: "shrine.kit.pillar" }], roots: 2, seed: 4, vigour: 0.85 },
     { id: "curtain-arch", title: "Hanging vines under an arch", species: "curtain", parts: [{ key: "shrine.kit.arch" }], roots: 4, seed: 7, vigour: 0.85 },
-    { id: "ivy-dead-oak", title: "Ivy on a dead oak", species: "ivy", parts: [{ key: "greyhaven-trees.kit.dead-oak-2" }], roots: 3, near: at(0, 0, 0), radius: 1.2, seed: 8, vigour: 1.05 },
+    { id: "ivy-dead-oak", title: "Ivy on a dead oak", species: "ivy", parts: [{ key: "greyhaven-trees.kit.dead-oak-2" }], roots: 3, near: at(0, 0, 0), radius: 1.2, seed: 8, vigour: 0.8 },
   ];
   for (const { id, title, species, parts, roots, near, radius, seed, vigour, moss, looks = [] } of plans) {
     const stone = await host(parts), climber = grow(stone.solid, { species, seed, roots: findRoots(stone.solid, SPECIES[species].climb >= 0 ? "foot" : "crown", roots, seed, { near, radius, floor: 0.02 }), vigour, floor: 0.02 }), shell = moss ? coat(stone.solid, "moss", { amount: moss, floor: 0, seed, detail: 0.1 }) : undefined, green = new THREE.Group();
