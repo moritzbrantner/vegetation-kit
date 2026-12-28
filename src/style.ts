@@ -119,7 +119,7 @@ export type DressOptions = { style: Style; season: Season; finishes: Finishes; s
 const paint = (values: number[], size: number) => (values.every((v) => v <= 1) && size === 4 ? new THREE.BufferAttribute(Uint8Array.from(values, (v) => Math.round(Math.max(0, v) * 255)), 4, true) : new THREE.Float32BufferAttribute(size === 4 ? values.filter((_, i) => i % 4 < 3) : values, 3));
 
 /** Files may pack several attributes into one array or into small integers. Work needs plain ones. */
-function plain(geometry: THREE.BufferGeometry) {
+export function unpack(geometry: THREE.BufferGeometry) {
   const out = new THREE.BufferGeometry();
   for (const [name, from] of Object.entries(geometry.attributes)) {
     const real = name === "position" || name === "normal" || name === "tangent" || name.startsWith("uv"), packed = (from as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute, size = from.itemSize;
@@ -160,7 +160,7 @@ function twigs(geometry: THREE.BufferGeometry, side: number, seed: string, bush?
     a.fromBufferAttribute(position, i); b.fromBufferAttribute(position, j).sub(a); c.fromBufferAttribute(position, l).sub(a);
     // How the picture lies on the card: one vector along each side of its cell.
     across.copy(b).multiplyScalar(dv2).addScaledVector(c, -dv1).multiplyScalar((u1 - u0) / area); up.copy(c).multiplyScalar(du1).addScaledVector(b, -du2).multiplyScalar((v1 - v0) / area); normal.crossVectors(across, up).normalize();
-    const long = Math.sqrt(across.length() * up.length()), pieces = Math.min(7, Math.max(bush ? 2 : 1, Math.round((long / side) ** 2 * 0.95))), small = pieces === 1 ? 1 : Math.min(1, (side / long) * 1.08);
+    const long = Math.sqrt(across.length() * up.length()), pieces = Math.min(side < 0.8 && !bush ? 11 : 7, Math.max(bush ? 2 : 1, Math.round((long / side) ** 2 * 0.95))), small = pieces === 1 ? 1 : Math.min(1, (side / long) * 1.08);
     const mean = names.map((name) => { const from = geometry.attributes[name], m = Array.from({ length: from.itemSize }, (_, q) => list.reduce((t, v) => t + from.getComponent(v, q), 0) / list.length); return m; });
     for (let q = 0; q < pieces; q++) {
       const loose = pieces > 1 ? 1 : 0, size = small * (loose ? rng.range(0.82, 1.2) : 1);
@@ -199,12 +199,12 @@ export function dress(object: THREE.Object3D, options: DressOptions): THREE.Grou
   result.name = object.name;
   object.updateMatrixWorld(true);
   const inverse = object.matrixWorld.clone().invert(), crown: { cards: Card[]; geometry: THREE.BufferGeometry; name: string }[] = [];
-  const shrub = /woodland-bushes/.test(key) ? new THREE.Box3().setFromObject(object).applyMatrix4(inverse) : undefined;
+  const tall = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3()).y, shrub = /woodland-bushes/.test(key) ? new THREE.Box3().setFromObject(object).applyMatrix4(inverse) : undefined;
   object.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
     const source = mesh.material as THREE.MeshStandardMaterial, kind = kindOf(source.name);
-    let geometry = plain(mesh.geometry).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
+    let geometry = unpack(mesh.geometry).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
     if (kind === "crown" || kind === "herb") {
       if (shrub) lump(geometry, shrub.getCenter(new THREE.Vector3()), `${key}/${seed}`, !/^Leaves_Core/.test(source.name));
       if (/^Leaves_Core/.test(source.name)) { // The dark filling inside a bush.
@@ -214,7 +214,7 @@ export function dress(object: THREE.Object3D, options: DressOptions): THREE.Grou
         result.add(core); return;
       }
       const broad = kind === "crown" && !/needle|pine|spruce|fir|juniper|yew/i.test(`${key} ${source.name}`) && (style === "natural" || style === "ink");
-      if (broad) geometry = twigs(geometry, shrub ? 0.46 : 0.86, `${key}/${seed}`, shrub?.getCenter(new THREE.Vector3()));
+      if (broad) geometry = twigs(geometry, shrub ? 0.46 : Math.min(0.86, Math.max(0.44, tall * 0.1)), `${key}/${seed}`, shrub?.getCenter(new THREE.Vector3()));
       const list = cards(geometry, source.name, finishes, `${seed}/${mesh.name}`);
       if (style === "storybook") { crown.push({ cards: list, geometry, name: source.name }); return; }
       const made = foliage(geometry, list, kind, source, options, evergreen, palette);

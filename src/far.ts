@@ -1,7 +1,7 @@
 // Light levels for the distance that keep the shape: fewer blades for herbs, no twigs for trees.
 import { random } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
-import { compact, kindOf } from "./style.ts";
+import { compact, kindOf, unpack } from "./style.ts";
 import { islands } from "./wind.ts";
 
 /** A light level of a plant made of many blades or leaves: some of them, each a little larger. Stalks stay. */
@@ -10,7 +10,7 @@ export function thin<T extends THREE.Object3D>(object: T, share: number, seed = 
   made.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const geometry = mesh.geometry.clone(), { position } = geometry.attributes, own = islands(geometry), corner = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: position.count }, (_, i) => i);
+    const geometry = unpack(mesh.geometry), { position } = geometry.attributes, own = islands(geometry), corner = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: position.count }, (_, i) => i);
     const centre = new Map<number, THREE.Vector4>(), size = new Map<number, number>();
     for (let i = 0; i < position.count; i++) { const c = centre.get(own[i]) ?? new THREE.Vector4(); c.x += position.getX(i); c.y += position.getY(i); c.z += position.getZ(i); c.w++; centre.set(own[i], c); }
     for (let k = 0; k < corner.length; k += 3) size.set(own[corner[k]], (size.get(own[corner[k]]) ?? 0) + 1);
@@ -45,7 +45,7 @@ export function boughs(tree: THREE.Object3D, share = 0.48, leaves?: THREE.Object
       for (let k = 0; k < 3; k++) { const id = key(corner.getX(t * 3 + k)); at.set(id, Math.max(at.get(id) ?? 0, wide[t])); }
     }
     const near = Array.from(wide, (_, t) => [0, 1, 2].map((k) => at.get(key(corner.getX(t * 3 + k)))!).sort((x, y) => x - y)[1]), least = [...near].sort((x, y) => y - x)[Math.min(near.length - 1, Math.floor(near.length * share))];
-    const geometry = mesh.geometry.clone(), index: number[] = [];
+    const geometry = unpack(mesh.geometry), index: number[] = [];
     near.forEach((w, t) => { if (w >= least) index.push(corner.getX(t * 3), corner.getX(t * 3 + 1), corner.getX(t * 3 + 2)); });
     geometry.setIndex(index);
     mesh.geometry = compact(geometry);

@@ -162,4 +162,4 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   yield { key: "plan.stream-valley", title: "Stream valley with its planting plan", family: "Planting plans", license, credit: `${credit}, ground by ambientCG (CC0)`, collision: { mesh: coarse(ground(34, height, { segments: 34 }).mesh.geometry) }, model: dress(stand, { style: "natural", season: "summer", finishes }), data: { plan: planData(plan), water: 0 } };
 }
 
-export default defineKit({ name: "vegetation-kit", title: "Vegetation", sources, compress: true, budget: { triangles: 420_000, materials: 14, megabytes: 170 }, pieces });
+export default defineKit({ name: "vegetation-kit", title: "Vegetation", sources, compress: true, budget: { triangles: 420_000, materials: 14, megabytes: 180 }, pieces });

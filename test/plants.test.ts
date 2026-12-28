@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { carpet, cell, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, sward, thin, thickness, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
+import { boughs, carpet, cell, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, sward, thin, thickness, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
 
 const wall = () => new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 0.4).translate(0, 1, 0)), host = new Host(wall());
 const climbers = new Map<string, Climber>();
@@ -207,4 +207,18 @@ test("a light level keeps some blades whole and drops the rest", () => {
   const a = new THREE.Box3().setFromObject(near), b = new THREE.Box3().setFromObject(far);
   expect(b.max.y).toBeLessThanOrEqual(a.max.y + 1e-6);
   expect(count(thin(near, 0.3, 2))).toBe(count(far));
+});
+
+test("light levels read packed files", () => {
+  const tube = new THREE.CylinderGeometry(0.4, 0.4, 4, 12, 6), twig = new THREE.CylinderGeometry(0.01, 0.01, 1, 5, 2).translate(2, 1, 0), count = tube.attributes.position.count + twig.attributes.position.count, rows = new Int16Array(count * 8), index: number[] = [];
+  let row = 0;
+  for (const part of [tube, twig]) { const first = row; for (let i = 0; i < part.attributes.position.count; i++, row++) for (let k = 0; k < 3; k++) { rows[row * 8 + k] = Math.round((part.attributes.position.getComponent(i, k) / 4) * 32767); rows[row * 8 + 4 + k] = Math.round(part.attributes.normal.getComponent(i, k) * 32767); } index.push(...Array.from(part.index!.array, (i) => i + first)); }
+  const packed = new THREE.InterleavedBuffer(rows, 8), geometry = new THREE.BufferGeometry().setIndex(index), wood = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: "Greyhaven_Trees_Bark" }));
+  geometry.setAttribute("position", new THREE.InterleavedBufferAttribute(packed, 3, 0, true) as unknown as THREE.BufferAttribute); geometry.setAttribute("normal", new THREE.InterleavedBufferAttribute(packed, 3, 4, true) as unknown as THREE.BufferAttribute);
+  wood.scale.setScalar(4);
+  const tree = new THREE.Group().add(wood), far = boughs(tree, 0.6), box = new THREE.Box3().setFromObject(far), few = new THREE.Box3().setFromObject(thin(tree, 0.5));
+  // The trunk is whole, the twig is gone, and nothing has become a stray number.
+  expect(box.max.y).toBeCloseTo(2, 2); expect(box.min.y).toBeCloseTo(-2, 2); expect(box.max.x).toBeCloseTo(0.4, 2);
+  expect(Number.isFinite(few.max.x)).toBe(true);
+  far.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) expect(Array.from(mesh.geometry.attributes.position.array).every(Number.isFinite)).toBe(true); });
 });

@@ -105,7 +105,7 @@ export async function glade(stage: Stage, breeze: Breeze, options: DressOptions 
   const host = new Host(land.mesh, { sun: SUN }), group = new THREE.Group();
   group.add(wear(land.mesh, options));
   // The wood stands in two rows. It opens towards the camera, and far trees use their light levels.
-  const woods = ["oak", "beech", "birch", "oak-2", "beech-2", "alder", "birch-3", "oak-3"], thickets = ["hazel-1", "hawthorn-1", "elder-1", "holly-1", "bramble-1", "hazel-2", "hawthorn-2", "bramble-2"], rows: { level: string; list: Plant[] }[] = [{ level: "lod0", list: [] }, { level: "lod1", list: [] }], put = (row: number, key: string, a: number, r: number, scale: number) => {
+  const woods = ["oak", "beech", "birch", "oak-2", "beech-2", "alder", "birch-3", "oak"], thickets = ["hazel-1", "hawthorn-1", "elder-1", "holly-1", "bramble-1", "hazel-2", "hawthorn-2", "bramble-2"], rows: { level: string; list: Plant[] }[] = [{ level: "lod0", list: [] }, { level: "lod1", list: [] }], put = (row: number, key: string, a: number, r: number, scale: number) => {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     rows[row].list.push({ member: 0, key, position: [x, height(x, z) - 0.12, z], normal: [0, 1, 0], turn: hash(a, r) * 6.3, scale, suits: 1 });
   };

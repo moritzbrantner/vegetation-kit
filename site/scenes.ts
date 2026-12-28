@@ -118,7 +118,7 @@ function island(radius: number, depth: number, height: (x: number, z: number) =>
 const styles: ShowScene = {
   id: "styles", title: "Four styles, four seasons",
   text: "One tree, one bush, herbs and two grown climbers. A style rebuilds shapes as well as colours: storybook has no cut-out leaves at all, ink adds a drawn contour. Seasons work in every style.",
-  mood: "day", ground: "concrete", haze: 0.012, duration: 24, camera: { position: [0.6, 9.6, 23], target: [0, 3.35, -0.4], fov: 30 },
+  mood: "day", ground: "concrete", haze: 0.012, duration: 24, camera: { position: [0.6, 9.6, 23], target: [0, 3.3, -0.4], fov: 26.5 },
   controls: [{ key: "view", label: "Compare", type: "choice", value: "styles", options: [{ value: "styles", label: "Four styles" }, { value: "seasons", label: "Four seasons" }, { value: "one", label: "One look" }] }, styleControl, seasonControl("summer"), windControl],
   async build(stage, values) {
     const view = text(values, "view"), own = look(values), breeze = new Breeze({ strength: number(values, "wind") }), scene = new THREE.Group();
