@@ -1,9 +1,9 @@
-import { type BuildContext, defineKit, type MadePiece, measure, type Piece } from "@moritzbrantner/asset-kit-core";
+import { type BuildContext, defineKit, type MadePiece, measure, type Piece, reduce } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import { sources } from "./kit.sources.ts";
-import { boughs, type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, type Style, STYLES, sward, treeWind, valley, windData, windWeights } from "./src/index.ts";
+import { bush, BUSHES, type Climber, type ClimberMeshOptions, climberWind, coat, dress, dressClimber, findRoots, type Finishes, grassWind, ground, grow, Host, HOUSE, loadFinishes, plant, planData, community, type Season, SEASONS, SPECIES, type SpeciesName, SPRAYS, type Style, STYLES, sward, tree, TREES, treeWind, valley, windData, windWeights } from "./src/index.ts";
 
-const groups = ["climbers", "trees", "old-growth", "bushes", "pines", "ground", "stone", "scans"], styles = Object.keys(STYLES) as Style[];
+const groups = ["climbers", "sprays", "trees", "old-growth", "pines", "ground", "stone", "scans"], styles = Object.keys(STYLES) as Style[];
 /** The source a piece comes from, by its key. */
 const sourceOf = (key: string) => (key.startsWith("greyhaven.marshal-house") ? "marshal-house" : key.split(".")[0]);
 const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
@@ -63,9 +63,10 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   const credit = "Moritz Brantner, with leaf and bark scans by ambientCG (CC0)", license = "MIT AND CC0-1.0";
   /** Stones of a host at three levels of detail, each in its own place. */
   async function host(parts: { key: string; at?: [number, number, number]; turn?: number }[]) {
-    const load = async (level: string) => { const group = new THREE.Group(); for (const { key, at = [0, 0, 0], turn = 0 } of parts) { const has = level === "lod0" || (context.describe(sourceOf(key), key) ? await context.load(sourceOf(key), key, level).then(() => true, () => false) : false), { scene } = await context.load(sourceOf(key), key, has ? level : "lod0"); scene.position.fromArray(at); scene.rotation.y = turn; group.add(scene); } group.updateMatrixWorld(true); return group; };
-    const [a, b, c] = await Promise.all(["lod0", "lod1", "lod2"].map(load));
-    return { near: a, levels: [a, b, c], solid: new Host(a) };
+    const near = new THREE.Group();
+    for (const { key, at = [0, 0, 0], turn = 0 } of parts) { const { scene } = await context.load(sourceOf(key), key, "lod0"); scene.position.fromArray(at); scene.rotation.y = turn; near.add(scene); }
+    near.updateMatrixWorld(true);
+    return { near, levels: [near, await reduce(near, 0.42, 0.01), await reduce(near, 0.16, 0.022)], solid: new Host(near) };
   }
   const at = (x: number, y = 0, z = 0) => new THREE.Vector3(x, y, z), key = (id: string) => `climber.${id}`;
 
@@ -74,6 +75,16 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   for (const id of keys) {
     const { title, family, tags, data, origin, files, collision } = context.describe("scans", id) as unknown as Piece, [near, ...far] = files, load = async (level: string) => (await context.load("scans", id, level)).scene;
     yield { separate: true, key: id, title, family, tags, data, collision, license: origin.license, credit: origin.credit, model: await load(near.level), levels: await Promise.all(far.map(async (f) => ({ model: await load(f.level), distance: f.distance ?? 10 }))) };
+  }
+
+  // ---- Shipped pieces that hold up from near by ----
+  // The coarse files of the bundles lose their texture, their stalks or their shape, so every level here is made anew from the finest.
+  for (const source of sources) for (const id of source.keep ?? []) {
+    const { scene } = await context.load(source.name, id, "lod0"), entry = context.describe(source.name, id) as Record<string, any> | undefined, { family } = source, whole = measure(scene).triangles, steps: [number, number, number][] = whole > 1200 ? [[0.4, 0.012, 12], [0.14, 0.03, 32]] : whole > 260 ? [[0.42, 0.015, 14]] : [];
+    if (/Meadow|Marsh|Forest|Ferns/.test(String(family))) windWeights(scene, { height: measure(scene).bounds.max[1], stiffness: 1.6 });
+    const levels: { model: THREE.Object3D; distance: number }[] = [];
+    for (const [share, error, distance] of steps) levels.push({ model: await reduce(scene, share, error), distance });
+    yield { separate: true, key: id, title: typeof entry?.title === "string" ? entry.title : capital(id.split(".").at(-1)!.replace(/-/g, " ")), family: typeof family === "string" ? family : Object.entries(family ?? {}).find(([prefix]) => prefix && id.includes(prefix))?.[1] ?? family?.[""] ?? capital(source.name), license: source.license, credit: source.credit, model: scene, levels, collision: /Hosts|wood|stones|trees/i.test(JSON.stringify(family)) ? { boxes: [{ ...measure(scene).bounds, id: "whole" }] } : "none" };
   }
 
   // ---- Climbers with their hosts ----
@@ -126,26 +137,49 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
     }
   }
 
-  // ---- Shipped plants in every style and season ----
+  // ---- Trees and bushes with leaves of their true size ----
+  const plant0 = new Map<string, { levels: THREE.Object3D[]; wind: ReturnType<typeof treeWind>; height: number }>();
+  /** The bare shapes, before any style: three levels of a tree, two of a bush. */
+  async function shape(id: string) {
+    let made = plant0.get(id);
+    if (made) return made;
+    const name = id.slice(id.indexOf(".") + 1), from = TREES[name]?.from, woody = id.startsWith("tree.");
+    const shipped = woody ? (await context.load(sourceOf(from), from, "lod0")).scene : undefined, levels = woody ? ([0, 1, 2] as const).map((l) => tree(shipped!, name, l)) : ([0, 1] as const).map((l) => bush(name.slice(0, -2), { seed: Number(name.at(-1)), level: l }));
+    const height = measure(levels[0]).bounds.max[1], wind = height < 3.2 ? { ...treeWind(height), branch: 0.02, flutter: 0.012 } : treeWind(height);
+    for (const l of levels) windWeights(l, { height });
+    plant0.set(id, made = { levels, wind, height }); return made;
+  }
+  const looksOf: Record<string, [Style, Season][]> = {
+    "tree.oak": [["natural", "spring"], ["natural", "autumn"], ["natural", "winter"], ["storybook", "summer"], ["storybook", "autumn"], ["painterly", "summer"], ["painterly", "autumn"], ["ink", "summer"]],
+    "tree.birch": [["natural", "autumn"], ["storybook", "autumn"], ["painterly", "autumn"]], "tree.beech-young": [["natural", "autumn"], ["storybook", "summer"]],
+    "tree.apple": [["natural", "spring"], ["storybook", "spring"], ["painterly", "spring"], ["ink", "spring"]],
+    "bush.holly-1": [["natural", "winter"], ["storybook", "summer"], ["ink", "summer"]], "bush.hazel-1": [["natural", "autumn"], ["storybook", "summer"], ["painterly", "summer"]],
+  };
+  for (const id of [...Object.keys(TREES).map((n) => `tree.${n}`), ...Object.keys(BUSHES).flatMap((n) => [`bush.${n}-1`, `bush.${n}-2`])]) {
+    const { levels: bare, wind, height } = await shape(id), name = id.slice(id.indexOf(".") + 1), plan = TREES[name], species = plan?.species ?? BUSHES[name.slice(0, -2)].species;
+    for (const [style, season] of [first, ...(looksOf[id] ?? [])]) {
+      const plain = style === "natural" && season === "summer", wear = (level: number) => rounded(dress(bare[level], { style, season, finishes, key: id, coarse: level > 1 })), solid = style === "storybook", steps = solid ? bare.slice(1) : bare;
+      yield {
+        separate: true, key: plain ? id : `${id}.${style}-${season}`, title: `${plan?.title ?? capital(name.slice(0, -2))}${plain ? "" : `, ${STYLES[style].title.toLowerCase()} ${season}`}`, family: plain ? plan?.family ?? "Bushes" : "Styles and seasons", tags: [species, style, season], license: plan ? license : "MIT AND CC0-1.0", credit: plan ? `${credit}. Wood: Moritz Brantner, asset-tooling` : credit,
+        model: wear(solid ? 1 : 0), levels: steps.slice(1).map((_, i) => ({ model: wear(i + (solid ? 2 : 1)), distance: height > 3.2 ? [22, 60][i] : 12 })),
+        collision: height > 3.2 ? { boxes: [{ min: [-0.3, 0, -0.3], max: [0.3, 2.6, 0.3], id: "trunk" }] } : "none", data: { wind: windData(wind), style, season, leaf: { species, metres: SPRAYS[species].leaf } },
+      };
+    }
+  }
+
+  // ---- Small plants in every style ----
   const wardrobe: { source: string; name: string; height: number; looks: [Style, Season][] }[] = [
-    { source: "greyhaven-trees", name: "oak", height: 13, looks: [["natural", "summer"], ["natural", "spring"], ["natural", "autumn"], ["natural", "winter"], ["storybook", "summer"], ["storybook", "autumn"], ["painterly", "summer"], ["painterly", "autumn"], ["ink", "summer"]] },
-    { source: "greyhaven-trees", name: "birch", height: 13, looks: [["natural", "summer"], ["natural", "autumn"], ["storybook", "autumn"], ["painterly", "autumn"]] },
-    { source: "greyhaven-trees", name: "beech-young", height: 8, looks: [["natural", "summer"], ["natural", "autumn"], ["storybook", "summer"]] },
-    { source: "village-garden", name: "apple", height: 7, looks: [["natural", "summer"], ["natural", "spring"], ["storybook", "spring"], ["painterly", "spring"], ["ink", "spring"]] },
-    { source: "woodland-bushes", name: "holly-1", height: 2.1, looks: [["natural", "summer"], ["natural", "winter"], ["storybook", "summer"], ["ink", "summer"]] },
-    { source: "woodland-bushes", name: "hazel-1", height: 1.7, looks: [["natural", "summer"], ["natural", "autumn"], ["storybook", "summer"], ["painterly", "summer"]] },
     { source: "greyhaven-meadow", name: "flowers-mixed", height: 0.6, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] },
     { source: "greyhaven-meadow", name: "grass-tall", height: 0.9, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] },
     { source: "greyhaven-forest-floor", name: "fern-large", height: 0.8, looks: [["storybook", "summer"], ["painterly", "summer"], ["ink", "summer"]] },
   ];
   for (const { source, name, height, looks } of wardrobe) {
-    const from = `${source}.kit.${name}`, small = height < 1.2, wind = small ? grassWind(height) : height < 3 ? { ...treeWind(height), branch: 0.02, flutter: 0.012 } : treeWind(height);
-    const tree = /trees|garden/.test(source), load = async (level: string) => { const { scene: whole } = await context.load(source, from, tree ? "lod0" : level), scene = tree && level !== "lod0" ? boughs(whole, 0.48, (await context.load(source, from, level)).scene) : whole; windWeights(scene, { height, stiffness: small ? 1.6 : 2 }); return scene; };
+    const from = `${source}.kit.${name}`, wind = grassWind(height), load = async (level: string) => { const { scene } = await context.load(source, from, level); windWeights(scene, { height, stiffness: 1.6 }); return scene; };
     const near = await load("lod0"), farther = await load("lod1").catch(() => undefined);
     for (const [style, season] of looks) yield {
-      key: `styled.${name}.${style}-${season}`, title: `${capital(name.replace(/-\d$/, "").replace(/-/g, " "))}, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Styles and seasons", tags: [style, season], license, credit: `${credit}. Shape: Moritz Brantner, asset-tooling ${source}`,
-      model: rounded(dress(near, { style, season, finishes, key: from })), ...(farther && style !== "storybook" ? { levels: [{ model: rounded(dress(farther, { style, season, finishes, key: from })), distance: small ? 12 : 30 }] } : {}),
-      collision: small || height < 3 ? "none" : { boxes: [{ min: [-0.3, 0, -0.3], max: [0.3, 2.6, 0.3], id: "trunk" }] }, data: { wind: windData(wind), style, season },
+      key: `styled.${name}.${style}-${season}`, title: `${capital(name.replace(/-/g, " "))}, ${STYLES[style].title.toLowerCase()} ${season}`, family: "Styles and seasons", tags: [style, season], license, credit: `${credit}. Shape: Moritz Brantner, asset-tooling ${source}`,
+      model: rounded(dress(near, { style, season, finishes, key: from })), ...(farther && style !== "storybook" ? { levels: [{ model: rounded(dress(farther, { style, season, finishes, key: from })), distance: 12 }] } : {}),
+      collision: "none", data: { wind: windData(wind), style, season },
     };
   }
 
@@ -156,7 +190,7 @@ async function* pieces(context: BuildContext): AsyncGenerator<MadePiece> {
   }
 
   // ---- One planted place as data ----
-  const height = valley(3), land = ground(34, height, { segments: 110 }), members = community([...["greyhaven-trees", "woodland-bushes", "greyhaven-meadow", "greyhaven-marsh-plants", "greyhaven-forest-floor", "scans"].flatMap((s) => context.keys(s))]);
+  const height = valley(3), land = ground(34, height, { segments: 110 }), members = community([...Object.keys(TREES).map((n) => `tree.${n}`), ...Object.keys(BUSHES).flatMap((n) => [`bush.${n}-1`, `bush.${n}-2`]), ...["greyhaven-meadow", "greyhaven-marsh-plants", "greyhaven-forest-floor", "scans"].flatMap((s) => context.keys(s))]);
   const plan = plant(new Host(land.mesh), { seed: 5, members, area: [-16, -16, 16, 16], water: 0 }), stand = new THREE.Group();
   stand.add(land.mesh);
   yield { key: "plan.stream-valley", title: "Stream valley with its planting plan", family: "Planting plans", license, credit: `${credit}, ground by ambientCG (CC0)`, collision: { mesh: coarse(ground(34, height, { segments: 34 }).mesh.geometry) }, model: dress(stand, { style: "natural", season: "summer", finishes }), data: { plan: planData(plan), water: 0 } };

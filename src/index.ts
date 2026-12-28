@@ -11,5 +11,8 @@ export * from "./season.ts";
 export * from "./species.ts";
 export * from "./style.ts";
 export * from "./far.ts";
+export * from "./sprays.ts";
+export * from "./crown.ts";
+export * from "./trees.ts";
 export * from "./sward.ts";
 export * from "./wind.ts";

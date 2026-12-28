@@ -9,13 +9,13 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { defineKit, random, readGlb, type MadePiece } from "@moritzbrantner/asset-kit-core";
+import { defineKit, random, readGlb, reduce, type MadePiece } from "@moritzbrantner/asset-kit-core";
 import * as THREE from "three";
 import { sources } from "../kit.sources.ts";
-import { thin } from "../src/far.ts";
 import { ATLAS, CELLS, type CellName } from "../src/atlas.ts";
 import { windData, windWeights, grassWind } from "../src/wind.ts";
-import { Canvas, lay, leavesOf, neutral, petal, shoot, spray, type Sprite, twig } from "./leaves.ts";
+import { bough, Canvas, lay, leavesOf, neutral, petal, shoot, spray, sprite, type Sprite, twig } from "./leaves.ts";
+import { SHEET, SPRAY_MEAN, type SprayName, SPRAYS } from "../src/sprays.ts";
 import { ink, noise, painterly } from "./looks.ts";
 import { ambient, haven, savePins } from "./pins.ts";
 import { bleed, blur, ktx, Pixels } from "./pixels.ts";
@@ -147,22 +147,6 @@ async function atlasOf(source: string, key: string, material: string, scale = 1)
   };
   return { colour: (await read(m.pbrMetallicRoughness?.baseColorTexture))!, normal: await read(m.normalTexture), rough: await read(m.pbrMetallicRoughness?.metallicRoughnessTexture) };
 }
-type Grow = { leaves: Sprite[]; size: number; shoots?: number; full?: number };
-async function twigAtlas(source: string, key: string, material: string, group: string, columns: number, rows: number, cells: Record<string, Grow>, scale: number) {
-  const old = await atlasOf(source, key, material, 2), { colour: base } = old, canvas = new Canvas(base.width, base.height), rng = random(material), w = base.width / columns, h = base.height / rows, gutter = 18;
-  canvas.colour.data.set(base.data);
-  if (old.normal) canvas.normal.data.set(old.normal.data);
-  for (const [name, grow] of Object.entries(cells)) {
-    const [column, row] = name.split(",").map(Number), box = [column * w + gutter, row * h + gutter, (column + 1) * w - gutter, (row + 1) * h - gutter];
-    const mean = [0, 0, 0]; let n = 0;
-    for (let y = row * h; y < (row + 1) * h; y++) for (let x = column * w; x < (column + 1) * w; x++) { const i = (y * base.width + x) * 4; if (base.data[i + 3] > 0.6) { n++; for (let k = 0; k < 3; k++) mean[k] += base.data[i + k]; } canvas.colour.data.set([0, 0, 0, 0], i); canvas.normal.data.set([0.5, 0.5, 1, 1], i); }
-    // The new leaves average to the old cell's colour, so the kit's vertex colours stay right.
-    const tint = mean.map((v) => Math.min(1.3, v / n / 0.7));
-spray(canvas, box, grow.leaves, rng, { ...grow, tint, stem: tint.map((v) => v * 0.36) });
-  }
-  even(canvas.colour, Object.keys(cells).map((name) => { const [column, row] = name.split(",").map(Number); return [column * w, row * h, (column + 1) * w, (row + 1) * h]; }));
-  await finish(material, group, { colour: canvas.colour, normal: canvas.normal, rough: roughOf(canvas), cutout: true, scale });
-}
 /** Bring each cell to the same mean, so that no leaf burns out to white, and keep the hue of its own scan small. The kit's vertex colours do the rest. */
 function even(image: Pixels, boxes: number[][], target = 0.6) {
   for (const [x0, y0, x1, y1] of boxes) {
@@ -217,7 +201,29 @@ async function derived(source: string, key: string, material: string, group: str
   await finish(material, group, { colour, cutout: options.cutout, scale: options.scale ?? 1, replaces: false, hatch: options.hatch, inkColour: options.inkColour });
 }
 
+// ---- Twigs of every tree and bush, drawn from the scanned leaves ----
+async function sprayAtlas() {
+  const { columns, rows, cell, gutter } = SHEET, canvas = new Canvas(columns * cell, rows * cell), rng = random("sprays"), box = (n: number) => { const x = (n % columns) * cell, y = Math.floor(n / columns) * cell; return [x + gutter, y + gutter, x + cell - gutter, y + cell - gutter]; };
+  const leaves: Record<SprayName, { leaves: Sprite[]; shoots: number; full?: number; narrow?: number; stem?: number[] }> = {
+    oak: { leaves: N.oak, shoots: 4, full: 0.8 }, beech: { leaves: N.round, shoots: 4, full: 0.7 }, birch: { leaves: N.toothed, shoots: 4, full: 0.62, stem: [0.34, 0.22, 0.17] }, alder: { leaves: N.round, shoots: 4, full: 0.72 }, apple: { leaves: [...N.toothed, ...N.heart.slice(0, 2)], shoots: 4, full: 0.75 }, plum: { leaves: N.lance, shoots: 4, full: 0.85 },
+    hazel: { leaves: N.round, shoots: 4, full: 0.8 }, hawthorn: { leaves: N.oak, shoots: 5, full: 0.62 }, elder: { leaves: N.lance, shoots: 4, full: 1 }, bramble: { leaves: N.toothed, shoots: 4, full: 0.85, stem: [0.42, 0.24, 0.2] }, holly: { leaves: N.glossy, shoots: 4, full: 0.85 }, juniper: { leaves: N.lance, shoots: 11, full: 2.1, narrow: 0.62, stem: [0.42, 0.44, 0.34] },
+  };
+  for (const [name, own] of Object.entries(leaves) as [SprayName, (typeof leaves)[SprayName]][]) for (const n of SPRAYS[name].twigs) {
+    const made = spray(canvas, box(n), own.leaves, rng, { ...own, size: SPRAYS[name].share });
+    console.log("twig", name, made.leaves, "leaves, each", made.share.toFixed(3), "of the card");
+    // What the table says about size must be what is drawn.
+    if (Math.abs(made.share / SPRAYS[name].share - 1) > 0.12) throw new Error(`Leaves of ${name} are drawn at ${made.share}, the table says ${SPRAYS[name].share}`);
+    if (name === "holly") for (let k = 0; k < 9; k++) { const [x0, y0, x1, y1] = box(n), a = rng.range(0, 7), x = (x0 + x1) / 2 + Math.cos(a) * rng.range(20, 90), y = y0 + (y1 - y0) * rng.range(0.3, 0.75); for (let b = 0; b < 3; b++) twig(canvas, [[x + b * 9, y + (b % 2) * 8], [x + b * 9 + 1, y + (b % 2) * 8 + 1]], 6, 6, [0.95, 0.14, 0.1], box(n)); }
+  }
+  const boughs: [number, SprayName][] = [[14, "oak"], [15, "beech"], [16, "birch"], [17, "plum"], [18, "holly"], [19, "juniper"]];
+  for (const [n, name] of boughs) bough(canvas, box(n), SPRAYS[name].twigs.map((t) => sprite(canvas, box(t))), rng, { scale: SPRAYS[name].boughShare / SPRAYS[name].share });
+  even(canvas.colour, Array.from({ length: columns * rows }, (_, n) => [(n % columns) * cell, Math.floor(n / columns) * cell, ((n % columns) + 1) * cell, (Math.floor(n / columns) + 1) * cell]), SPRAY_MEAN);
+  await finish("vegetation-sprays", "sprays", { colour: canvas.colour, normal: half(canvas.normal), rough: undefined, cutout: true, scale: 0.7 });
+}
+
 await climberAtlas();
+await sprayAtlas();
+if (preview) process.exit(0);
 await tile("vegetation-bark", "climbers", "Bark002", { grey: true });
 await tile("vegetation-root", "climbers", "Bark003", { grey: true });
 await tile("vegetation-moss", "climbers", "Moss003", { ragged: true, calm: 0.28 });
@@ -225,15 +231,10 @@ await tile("vegetation-snow", "climbers", "Snow010A", { ragged: true });
 if (preview) process.exit(0);
 await tile("vegetation-ground", "ground", "Ground037");
 await tile("vegetation-soil", "ground", "Ground068");
-const G = "greyhaven-trees", trees = { oak: { leaves: N.oak, size: 0.112, shoots: 10 }, beech: { leaves: N.round, size: 0.09, shoots: 11 }, birch: { leaves: N.toothed, size: 0.078, shoots: 12 }, alder: { leaves: N.round, size: 0.1, shoots: 10 } };
-await twigAtlas(G, `${G}.kit.oak`, "Greyhaven_Trees_Leaves", "trees", 4, 2, { "0,1": trees.oak, "1,1": trees.oak, "2,1": trees.beech, "3,1": trees.beech, "0,0": trees.birch, "1,0": trees.birch, "2,0": trees.alder, "3,0": trees.alder }, 0.9);
+const G = "greyhaven-trees";
 await barkAtlas(G, `${G}.kit.oak`, "Greyhaven_Trees_Bark", "trees", 2, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark010", relief: 0.8 }, "0,0": { scan: "Bark010", relief: 0.7, keep: 0.75 } });
-await twigAtlas("village-garden", "village-garden.kit.apple", "Village_Garden_Leaves", "trees", 4, 2, { "0,1": { ...trees.beech, size: 0.1 }, "1,1": { ...trees.beech, size: 0.1 }, "2,1": { leaves: N.glossy, size: 0.1, shoots: 10 }, "3,1": { leaves: N.glossy, size: 0.1, shoots: 10 }, "0,0": trees.birch, "1,0": trees.birch }, 0.9);
 await barkAtlas("village-garden", "village-garden.kit.apple", "Village_Garden_Bark", "trees", 2, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark007", relief: 0.9 }, "0,0": { scan: "Bark010", relief: 0.7, keep: 0.75 } });
-await twigAtlas("greyhaven-old-growth", "greyhaven-old-growth.kit.ancient-oak", "Greyhaven_Old_Growth_Foliage", "old-growth", 4, 4, { "0,3": { ...trees.oak, size: 0.115, shoots: 10 }, "1,3": { ...trees.oak, size: 0.115, shoots: 10 }, "2,3": { ...trees.beech, size: 0.1, shoots: 10 }, "3,3": { ...trees.beech, size: 0.1, shoots: 10 } }, 0.9);
 await barkAtlas("greyhaven-old-growth", "greyhaven-old-growth.kit.ancient-oak", "Greyhaven_Old_Growth_Bark", "old-growth", 4, 2, { "0,1": { scan: "Bark001" }, "1,1": { scan: "Bark010", moss: true }, "2,1": { scan: "Bark014" }, "3,1": { scan: "Bark002", moss: true }, "0,0": { scan: "Bark002", moss: true }, "1,0": { scan: "Rock064", repeat: 0.5, moss: true } }, 1.5);
-const bush = "woodland-bushes", hedge = { bramble: { leaves: N.toothed, size: 0.17, shoots: 10 }, hawthorn: { leaves: N.oak, size: 0.125, shoots: 10 }, elder: { leaves: N.lance, size: 0.17, shoots: 10 }, hazel: { leaves: N.round, size: 0.17, shoots: 10 } };
-await twigAtlas(bush, `${bush}.kit.hazel-1`, "Leaves_Bush_Woodland", "bushes", 4, 4, { "0,2": hedge.bramble, "1,2": hedge.bramble, "2,2": hedge.hawthorn, "3,2": hedge.hawthorn, "0,3": hedge.hazel, "1,3": hedge.hazel, "2,1": hedge.elder, "3,1": hedge.elder }, 0.9);
 await derived("greyhaven-pines", "greyhaven-pines.kit.spruce", "Greyhaven_Pines_Needles", "pines", { cutout: true, scale: 0.8 });
 await derived("greyhaven-pines", "greyhaven-pines.kit.spruce", "Greyhaven_Pines_Bark", "pines", { cutout: false });
 await derived("greyhaven-meadow", "greyhaven-meadow.kit.flowers-mixed", "Greyhaven_Meadow", "ground", { cutout: true, scale: 0.7 });
@@ -258,11 +259,12 @@ const plants: Scan[] = [
   { id: "shrub_sorrel_01", name: "sorrel", group: "Scanned flowers", scale: 2.2, height: 0.13, tags: ["flower", "shade"], only: /_[abcdef]$/ },
   { id: "grass_medium_01", name: "grass", group: "Scanned grass", scale: 1.5, height: 0.3, tags: ["grass"], only: /_(small|mid|tall|tiny_[ae])/ },
   { id: "grass_medium_02", name: "wild-grass", group: "Scanned grass", scale: 1.4, height: 0.4, tags: ["grass"] },
-  { id: "moss_01", name: "moss-sprig", group: "Scanned moss", scale: 1.4, height: 0.05, tags: ["moss"] },
   { id: "tree_stump_01", name: "stump", group: "Scanned wood", height: 0.6, tags: ["wood", "host"] },
 ];
 async function scanned(): Promise<MadePiece[]> {
   const pieces: MadePiece[] = [];
+  // Single blades and torn-off leaves in the scans are no plants of their own.
+  const scraps: Record<string, number[]> = { grass: [3, 9, 10], nettle: [4] };
   for (const plant of plants) {
     const files = await haven(plant.id), solid = plant.id === "tree_stump_01";
     const [diff, normalPath, arm] = await Promise.all([files.jpg("diff"), files.jpg("nor_gl"), files.jpg("arm")]);
@@ -282,7 +284,7 @@ async function scanned(): Promise<MadePiece[]> {
     await writeFile(join(directory, name), JSON.stringify(text));
     const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), { scene } = await readGlb(await io.writeBinary(await io.read(join(directory, name))));
     const look = materialFor(finishes.at(-1)!, "natural");
-    const individuals = scene.children.filter((c) => c.children.length && (!plant.only || plant.only.test(c.name)));
+    const individuals = scene.children.filter((c) => c.children.length && (!plant.only || plant.only.test(c.name))).filter((_, i) => !scraps[plant.name]?.includes(i + 1));
     for (const [i, individual] of individuals.entries()) {
       const model = new THREE.Group();
       model.name = `${plant.name}-${i + 1}`;
@@ -299,7 +301,7 @@ async function scanned(): Promise<MadePiece[]> {
       }
       const wind = grassWind(plant.height);
       if (!solid) windWeights(model, { height: plant.height, seed: i + 1 });
-      pieces.push({ key: `scan.${plant.name}-${i + 1}`, title: `${plant.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} ${i + 1}`, family: plant.group, tags: plant.tags, model, license: "CC0-1.0", credit: `Poly Haven, ${plant.id}`, collision: "none", ...(solid || plant.name === "moss-sprig" ? {} : { levels: [{ model: thin(model, 0.24, i), distance: 7 }] }), ...(solid ? {} : { data: { wind: windData(wind) } }) });
+      pieces.push({ key: `scan.${plant.name}-${i + 1}`, title: `${plant.name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} ${i + 1}`, family: plant.group, tags: plant.tags, model, license: "CC0-1.0", credit: `Poly Haven, ${plant.id}`, collision: "none", ...(solid ? {} : { levels: [{ model: await reduce(model, 0.42, 0.012), distance: 7 }] }), ...(solid ? {} : { data: { wind: windData(wind) } }) });
     }
   }
   return pieces;
@@ -351,8 +353,11 @@ function boards(): MadePiece[] {
       const geometry = new THREE.PlaneGeometry(0.9, 0.9);
       const { uv } = geometry.attributes; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - uv.getY(k));
       geometry.setAttribute("tangent", new THREE.BufferAttribute(new Float32Array([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1]), 4));
-      const mesh = new THREE.Mesh(geometry, materialFor(f, look));
-      mesh.name = f.material; mesh.position.set((i % 4) - 1.5, 0.5 + Math.floor(i / 4), 0);
+      // Most sets are neutral and get their colour from the mesh that wears them. The board shows them in a usual one.
+      const tint = new THREE.Color(look === "ink" ? "#ffffff" : /sprays|leaves|Meadow|Marsh|Needles/.test(f.material) ? "#a9c46a" : /bark|root|Bark/.test(f.material) && !/Old_Growth/.test(f.material) ? "#b59c80" : "#ffffff");
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: 4 }, () => tint.toArray()).flat(), 3));
+      const mesh = new THREE.Mesh(geometry, Object.assign(materialFor(f, look).clone(), { vertexColors: true })), across = Math.min(list.length, Math.ceil(Math.sqrt(list.length * 1.3)));
+      mesh.name = f.material; mesh.position.set((i % across) - (across - 1) / 2, 0.5 + Math.floor((list.length - 1) / across) - Math.floor(i / across), 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.6); mesh.rotation.y = 0.6;
       model.add(mesh);
     });
     return { key: `finish.${look}.${group}`, title: `${look.replace(/^./, (c) => c.toUpperCase())}: ${group}`, family: "Texture sets", tags: [look, "texture"], license: "CC0-1.0", credit: "Moritz Brantner, from ambientCG and Poly Haven scans", model, collision: "none" as const,

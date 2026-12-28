@@ -89,15 +89,28 @@ export function thickness(climber: Climber, age: number): Stems {
   return { radius, feed };
 }
 
+type Ring = { at: THREE.Vector3; out: THREE.Vector3; r: number; along: number; free: number; phase: number; born: number };
+/** Leave out rings where the stem runs straight on: nowhere farther off than `off` metres or `share` of its thickness. */
+function straighten(rings: Ring[], off: number, share: number): Ring[] {
+  const keep = new Set([0, rings.length - 1]), line = new THREE.Line3(), on = new THREE.Vector3();
+  const part = (a: number, b: number) => {
+    if (b - a < 2) return;
+    line.set(rings[a].at, rings[b].at); let worst = 0, at = -1;
+    for (let k = a + 1; k < b; k++) { const ring = rings[k], t = line.closestPointToPointParameter(ring.at, true), away = line.at(t, on).distanceTo(ring.at) + Math.abs(ring.r - (rings[a].r + (rings[b].r - rings[a].r) * t)) * 0.7 + (1 - ring.out.dot(rings[a].out)) * ring.r, much = away / (off + ring.r * share); if (much > worst) { worst = much; at = k; } }
+    // A long straight piece still needs rings, so that it can move in the wind and grow in steps.
+    if (worst > 1 || b - a > 9) { const k = worst > 1 ? at : (a + b) >> 1; keep.add(k); part(a, k); part(k, b); }
+  };
+  part(0, rings.length - 1);
+  return rings.filter((_, k) => keep.has(k));
+}
 function stems(climber: Climber, age: number, level: number) {
   const { nodes, species: { stem } } = climber, sheet = new Sheet(), { radius } = thickness(climber, age), root = stem.bark === "root", births: [number, number, number][] = [];
   const shoots = new Map<number, number[]>();
   nodes.forEach((node, i) => { if (node.parent < 0 || node.from >= age) return; const list = shoots.get(node.shoot); if (list) list.push(i); else shoots.set(node.shoot, [i]); });
   const [young, old] = stem.colour.map(rgb), tile = root ? 0.55 : 0.4;
-  type Ring = { at: THREE.Vector3; out: THREE.Vector3; r: number; along: number; free: number; phase: number; born: number };
   for (const [id, list] of shoots) {
     const last = nodes[list.at(-1)!], start = nodes[nodes[list[0]].parent], thick = radius[list[0]];
-    if (level === 1 && thick < stem.tip * 1.35) continue;
+    if (level === 1 && thick < stem.tip * 1.7) continue;
     if (level === 2 && thick < stem.tip * 2.2) continue;
     let rings: Ring[] = [{ at: start.point.clone(), out: start.normal.clone(), r: Math.min(radius[nodes[list[0]].parent], thick * 1.2), along: 0, free: start.free, phase: nodes[list[0]].phase, born: nodes[list[0]].from }];
     for (const i of list) {
@@ -112,13 +125,13 @@ function stems(climber: Climber, age: number, level: number) {
       ring.at.add(shift.addScaledVector(ring.out, Math.max(0, -shift.dot(ring.out))));
       ring.r = ring.r * 0.6 + (rings[k - 1].r + rings[k + 1].r) * 0.2;
     }
-    if (level > 0 || thick < 0.0055) rings = rings.filter((ring, k) => { if (k === 0 || k === rings.length - 1) return true; const a = rings[k - 1], b = rings[k + 1]; return k % (Math.max(level, 1) + (thick < 0.0036 ? 2 : 1)) === 0 || ring.at.clone().sub(a.at).normalize().dot(b.at.clone().sub(ring.at).normalize()) < 0.8; });
-    else if (thick > 0.01) {
+    if (level === 0 && thick > 0.014) { // Old wood bends without corners.
       const curve = new THREE.CatmullRomCurve3(rings.map((r) => r.at), false, "centripetal"), fine: Ring[] = [];
       rings.forEach((ring, k) => { fine.push(ring); const next = rings[k + 1]; if (next) fine.push({ at: curve.getPoint((k + 0.5) / (rings.length - 1)), out: ring.out.clone().add(next.out).normalize(), r: (ring.r + next.r) / 2, along: (ring.along + next.along) / 2, free: (ring.free + next.free) / 2, phase: next.phase, born: next.born }); });
       rings = fine;
     }
-    const sides = Math.max(3, Math.round((thick > 0.03 ? 12 : thick > 0.012 ? 8 : thick > 0.005 ? 5 : 3) / (1 + level * 0.6))), turns = Math.max(1, Math.round((thick * Math.PI * 2) / tile)), stretch = turns / Math.max(tile * turns, thick * Math.PI * 2);
+    rings = straighten(rings, [0.0012, 0.004, 0.012][level], [0.22, 0.4, 0.8][level]);
+    const sides = Math.max(3, Math.round((thick > 0.03 ? 10 : thick > 0.012 ? 7 : thick > 0.006 ? 5 : 3) / (1 + level * 0.6))), turns = Math.max(1, Math.round((thick * Math.PI * 2) / tile)), stretch = turns / Math.max(tile * turns, thick * Math.PI * 2);
     const lobes = level === 0 && thick > 0.009 ? 1 : 0, offset = (id * 2.399) % 6.283, forward = new THREE.Vector3(), out = new THREE.Vector3(), across = new THREE.Vector3(), radial = new THREE.Vector3(), round = new THREE.Vector3(), at = new THREE.Vector3(), normal = new THREE.Vector3();
     rings.forEach((ring, k) => {
       const a = rings[Math.max(0, k - 1)].at, b = rings[Math.min(rings.length - 1, k + 1)].at, first = sheet.count;
@@ -157,7 +170,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 function foliage(climber: Climber, age: number, level: number, season: Season) {
   const sheet = new Sheet(), when: number[] = [], { species, nodes } = climber, { leaf, bloom } = species, now = SEASONS[season], evergreen = !species.autumn;
   if (!leaf) return { sheet, when };
-  const share = level === 0 ? 1 : level === 1 ? 0.5 : leaf.cluster ? 0.16 : 0.26, bigger = level === 0 ? 1 : level === 1 ? 1.38 : leaf.cluster ? 3 : 1.9, tall = leaf.cell === "pinnate";
+  // Under a dense sheet of small leaves most of a plant is hidden, so a quarter of them stays away.
+  const share = level === 0 ? (leaf.cluster ? 0.74 : 1) : level === 1 ? 0.5 : leaf.cluster ? 0.16 : 0.26, bigger = level === 0 ? (leaf.cluster ? 1.12 : 1) : level === 1 ? 1.38 : leaf.cluster ? 3 : 1.9, tall = leaf.cell === "pinnate";
   const keep = evergreen ? 1 : now.leaves, aim = new THREE.Vector3(), normal = new THREE.Vector3(), base = new THREE.Vector3(), slip = new THREE.Vector3();
   for (const site of climber.leaves) {
     if (site.born >= age) break;
@@ -176,7 +190,7 @@ function foliage(climber: Climber, age: number, level: number, season: Season) {
     if (now.snow > 0 && normal.y > 0.25 && site.light > 0.25) { const lie = smooth(0.25, 0.75, normal.y) * smooth(0.25, 0.6, site.light + (pick - 0.5) * 0.3); lit = mix(lit, [1.75, 1.82, 1.95], lie); }
     const cluster = level === 2 && leaf.cluster;
     // A thin stalk from the stem to the leaf.
-    if (level === 0 && site.foot.distanceTo(base) > 0.022) {
+    if (level === 0 && site.foot.distanceTo(base) > 0.034) {
       slip.subVectors(base, site.foot).normalize();
       const first = sheet.count, { u0, u1, v0, v1 } = cell(leaf.cell, site.shape), u = (u0 + u1) / 2, v = v0 + (v1 - v0) * (tall ? 0.1 : 0.45), half = 0.0011 + size * 0.0055, stalk = mix(rgb(species.stem.colour[0]), colour, 0.35), wide = new THREE.Vector3().crossVectors(slip, node.normal).normalize().multiplyScalar(half), c: RGB = [Math.min(1, stalk[0] * 1.6), Math.min(1, stalk[1] * 1.6), Math.min(1, stalk[2] * 1.6)];
       for (const [end, k] of [[site.foot, 0], [base, 1]] as const) for (const x of [-1, 1]) sheet.vertex(p.copy(end).addScaledVector(wide, x), node.normal, slip, 1, u + x * 0.0004, v, c, [wind[0], 0, wind[2] + 0 * k]);
@@ -202,17 +216,17 @@ function raceme(sheet: Sheet, top: THREE.Vector3, length: number, colour: RGB, w
     for (let k = 0; k < (level === 1 ? 2 : 1); k++) { const a = seed + k * 1.57, normal = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); blade(sheet, { base: top, aim: down, normal, length, width: length * 0.5, cell: "raceme", shape: seed + k, rows: 0, fold: 0, curl: 0, colour, tip: mix(colour, rgb("#6a4bb0"), 0.35), wind }); }
     return;
   }
-  const count = Math.round(length * 150), out = new THREE.Vector3(), at = new THREE.Vector3(), aim = new THREE.Vector3();
+  const count = Math.round(length * 105), out = new THREE.Vector3(), at = new THREE.Vector3(), aim = new THREE.Vector3();
   blade(sheet, { base: top, aim: down, normal: new THREE.Vector3(1, 0, 0), length, width: length * 0.42, cell: "raceme", shape: seed, rows: 2, fold: 0, curl: 0, colour, tip: mix(colour, rgb("#6a4bb0"), 0.35), wind });
   for (let k = 0; k < count; k++) {
-    const d = k / count, angle = k * 2.39996 + seed, reach = length * 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * d)), 0.7) * (1.05 - d * 0.55), petal = length * 0.085 * (1.1 - d * 0.62) * (0.85 + 0.3 * hash(k));
+    const d = k / count, angle = k * 2.39996 + seed, reach = length * 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * d)), 0.7) * (1.05 - d * 0.55), petal = length * 0.1 * (1.1 - d * 0.62) * (0.85 + 0.3 * hash(k));
     out.set(Math.cos(angle), 0.15, Math.sin(angle)).normalize();
     at.copy(top).addScaledVector(down, length * (0.05 + 0.93 * d)).addScaledVector(out, reach * (0.55 + 0.45 * hash(k + 91)));
     const bud = mix(mix(colour, rgb("#ffffff"), 0.25 * (1 - d) + 0.2 * hash(k + 7)), rgb("#5f3fae"), 0.5 * d * d);
     // The standard opens upwards, the keel below it is darker.
     aim.copy(UP).multiplyScalar(0.8).addScaledVector(out, 0.55).normalize();
     blade(sheet, { base: at, aim, normal: n.copy(out).multiplyScalar(0.9).addScaledVector(UP, -0.35).normalize().clone(), mass: out, length: petal * 1.2, width: petal * 1.35, cell: "petal", shape: 0, rows: 0, fold: -0.16, curl: 0.25, colour: bud, wind });
-    if (d < 0.85) { aim.copy(out).multiplyScalar(0.8).addScaledVector(down, 0.5).normalize(); blade(sheet, { base: at, aim, normal: n.copy(UP).addScaledVector(out, 0.4).normalize().clone(), mass: out, length: petal * 0.95, width: petal * 0.6, cell: "petal", shape: 1, rows: 0, fold: 0.3, curl: 0.2, colour: mix(bud, rgb("#6b48bd"), 0.45), wind }); }
+    if (d < 0.85 && k % 2 === 0) { aim.copy(out).multiplyScalar(0.8).addScaledVector(down, 0.5).normalize(); blade(sheet, { base: at, aim, normal: n.copy(UP).addScaledVector(out, 0.4).normalize().clone(), mass: out, length: petal * 0.95, width: petal * 0.6, cell: "petal", shape: 1, rows: 0, fold: 0.3, curl: 0.2, colour: mix(bud, rgb("#6b48bd"), 0.45), wind }); }
   }
 }
 

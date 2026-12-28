@@ -202,7 +202,7 @@ export function shoot(canvas: Canvas, box: number[], leaves: Sprite[], rng: Rand
  * An open twig for the crown of a tree: a bent spine, a few long side shoots of unequal length, each with its own spray
  * of leaves, and sky between them. A card that is filled to a smooth oval reads as one giant leaf from any distance.
  */
-export function spray(canvas: Canvas, box: number[], leaves: Sprite[], rng: Random, options: { size: number; tint?: number[]; stem?: number[]; shoots?: number; full?: number }) {
+export function spray(canvas: Canvas, box: number[], leaves: Sprite[], rng: Random, options: { size: number; tint?: number[]; stem?: number[]; shoots?: number; full?: number; /** Narrow leaves, such as needles. */ narrow?: number }) {
   const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, { size, stem = [0.3, 0.26, 0.22], shoots = 9, full = 1 } = options, pad = w * 0.015;
   type Line = { points: [number, number][]; order: number };
   const lines: Line[] = [], grow = (from: [number, number], angle: number, length: number, order: number) => {
@@ -219,15 +219,49 @@ export function spray(canvas: Canvas, box: number[], leaves: Sprite[], rng: Rand
   for (const { points, order } of lines) twig(canvas, points, w * [0.01, 0.006, 0.004][order], w * 0.0028, stem, box);
   const strokes: { stroke: Stroke; leaf: Sprite; z: number }[] = [];
   for (const { points, order } of lines) {
-    const long = points.slice(1).reduce((n, p, k) => n + Math.hypot(p[0] - points[k][0], p[1] - points[k][1]), 0), own = Math.max(3, Math.round((long / (w * size)) * 2.5 * full)), first = [0.42, 0.24, 0.16][order];
+    const long = points.slice(1).reduce((n, p, k) => n + Math.hypot(p[0] - points[k][0], p[1] - points[k][1]), 0), own = Math.max(3, Math.round((long / (w * size)) * 2.5 * full)), first = [0.3, 0.2, 0.16][order];
     for (let k = 0; k <= own; k++) {
       const f = (first + (1 - first) * (k / own)) * (points.length - 1), i = Math.min(points.length - 2, Math.floor(f)), [a, b] = [points[i], points[i + 1]], x = a[0] + (b[0] - a[0]) * (f - i), y = a[1] + (b[1] - a[1]) * (f - i);
-      const last = k === own, angle = Math.atan2(b[0] - a[0], -(b[1] - a[1])) + (last ? rng.range(-0.25, 0.25) : (k % 2 ? 1 : -1) * rng.range(0.55, 1.2)), length = w * size * rng.range(0.72, 1.14), tip = [x + Math.sin(angle) * length, y - Math.cos(angle) * length];
+      const last = k === own, angle = Math.atan2(b[0] - a[0], -(b[1] - a[1])) + (last ? rng.range(-0.25, 0.25) : (k % 2 ? 1 : -1) * rng.range(0.55, 1.2)), length = w * size * rng.range(0.82, 1.2), tip = [x + Math.sin(angle) * length, y - Math.cos(angle) * length];
       if (tip[0] < x0 + pad || tip[0] > x1 - pad || tip[1] < y0 + pad || tip[1] > y1 - pad) continue;
       strokes.push({ leaf: rng.pick(leaves), z: rng(), stroke: { x, y, angle, length, flip: rng() < 0.5, tilt: [rng.range(-0.45, 0.45), rng.range(-0.35, 0.45)], shadow: 0.5, tint: options.tint } });
     }
   }
   strokes.sort((a, b) => a.z - b.z);
-  strokes.forEach((s, i) => { const depth = i / Math.max(1, strokes.length - 1); lay(canvas, s.leaf, { ...s.stroke, shade: 0.56 + 0.52 * depth + rng.range(-0.13, 0.13) }, box); });
+  strokes.forEach((s, i) => { const depth = i / Math.max(1, strokes.length - 1); lay(canvas, s.leaf, { ...s.stroke, stretch: options.narrow ?? 1, shade: 0.56 + 0.52 * depth + rng.range(-0.13, 0.13) }, box); });
+  const lengths = strokes.map((s) => s.stroke.length / w).sort((a, b) => a - b);
+  return { leaves: strokes.length, share: lengths[lengths.length >> 1] };
+}
+/** A finished picture as something that can be laid again: a twig on a bough. */
+export function sprite(canvas: Canvas, box: number[]): Sprite {
+  const [x0, y0, x1, y1] = box, out: Sprite = { colour: new Pixels(SPRITE, SPRITE), normal: new Pixels(SPRITE, SPRITE), rough: new Float32Array(SPRITE * SPRITE), mean: [0.7, 0.7, 0.7] }, k = (x1 - x0) / SPRITE, m = (y1 - y0) / SPRITE, taps = 2;
+  for (let y = 0; y < SPRITE; y++) for (let x = 0; x < SPRITE; x++) {
+    const c = [0, 0, 0, 0], n = [0, 0]; let r = 0;
+    for (let ty = 0; ty < taps; ty++) for (let tx = 0; tx < taps; tx++) {
+      const i = Math.min(y1 - 1, Math.floor(y0 + (y + (ty + 0.5) / taps) * m)) * canvas.width + Math.min(x1 - 1, Math.floor(x0 + (x + (tx + 0.5) / taps) * k)), a = canvas.colour.data[i * 4 + 3];
+      for (let q = 0; q < 3; q++) c[q] += canvas.colour.data[i * 4 + q] * a;
+      c[3] += a; n[0] += (canvas.normal.data[i * 4] * 2 - 1) * a; n[1] += (canvas.normal.data[i * 4 + 1] * 2 - 1) * a; r += canvas.rough[i] / taps ** 2;
+    }
+    const i = (y * SPRITE + x) * 4, a = Math.max(c[3], 1e-6);
+    out.colour.data.set([c[0] / a, c[1] / a, c[2] / a, c[3] / taps ** 2], i); out.normal.data.set([n[0] / a, n[1] / a, 0, 1], i); out.rough[i / 4] = r;
+  }
+  return out;
+}
+/** A whole bough for the distance: one twig at the end and more on both sides, behind and before each other. */
+export function bough(canvas: Canvas, box: number[], twigs: Sprite[], rng: Random, options: { scale: number; stem?: number[] }) {
+  const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, { scale, stem = [0.3, 0.26, 0.22] } = options, spine: [number, number][] = [], lean = rng.range(-0.1, 0.1), length = w * scale;
+  for (let k = 0; k <= 8; k++) { const t = k / 8; spine.push([x0 + w * (0.5 + lean * Math.sin(t * 2.4)), y1 - 2 - t * (h - length * 0.98)]); }
+  twig(canvas, spine, w * 0.009, w * 0.003, stem, box);
+  const places: { x: number; y: number; angle: number; z: number; length: number }[] = [{ x: spine[8][0], y: spine[8][1] + length * 0.05, angle: rng.range(-0.15, 0.15), z: 1, length }];
+  for (let k = 0; k < 11; k++) {
+    const t = 0.1 + (k / 11) * 0.88, side = k % 2 ? 1 : -1, [x, y] = spine[Math.min(8, Math.round(t * 8))], angle = side * rng.range(0.6, 1.2) * (1.25 - t * 0.6), out = rng.range(0, 0.3) * w * Math.sin(Math.PI * (0.25 + 0.6 * t)), at: [number, number] = [x + Math.sin(angle) * out, y - Math.cos(angle) * out];
+    const reach = [at[0] + Math.sin(angle) * length, at[1] - Math.cos(angle) * length];
+    if (reach[0] < x0 - length * 0.05 || reach[0] > x1 + length * 0.05 || reach[1] < y0 - length * 0.1) { at[0] = x; at[1] = y; }
+    twig(canvas, [[x, y], at], w * 0.005, w * 0.003, stem, box);
+    places.push({ x: at[0], y: at[1], angle, z: rng(), length: length * rng.range(0.85, 1.08) });
+  }
+  for (const t of [0.12, 0.3, 0.46, 0.62]) { const [x, y] = spine[Math.round(t * 8)]; places.push({ x, y, angle: rng.range(-0.5, 0.5), z: rng.range(0.3, 1), length }); }
+  places.sort((a, b) => a.z - b.z);
+  places.forEach((p, i) => lay(canvas, rng.pick(twigs), { x: p.x, y: p.y, angle: p.angle, length: p.length, flip: rng() < 0.5, shade: 0.62 + (0.42 * i) / places.length, shadow: 0.45, tilt: [Math.sin(p.angle) * 0.25, rng.range(-0.15, 0.25)] }, box));
 }
 export { random };

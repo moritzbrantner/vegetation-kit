@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { boughs, carpet, cell, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, sward, thin, thickness, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
+import { boughs, bush, BUSHES, carpet, cell, cellAt, CELLS, type Climber, climberMesh, climberWind, coat, community, displace, dress, dressClimber, findRoots, Finishes, ground, grow, Host, islands, litter, type Member, placement, plant, type Range, SPECIES, type SpeciesName, SPRAY_MATERIAL, SPRAYS, sward, thickness, tree as leafyTree, treeWind, valley, windMargin, windWeights } from "../src/index.ts";
 
 const wall = () => new THREE.Mesh(new THREE.BoxGeometry(2.4, 2, 0.4).translate(0, 1, 0)), host = new Host(wall());
 const climbers = new Map<string, Climber>();
@@ -198,17 +198,6 @@ test("dressing reads packed and interleaved files as well as plain ones", () => 
   }
 });
 
-test("a light level keeps some blades whole and drops the rest", () => {
-  const near = new THREE.Group().add(sward({ seed: 3, blades: 200 })), far = thin(near, 0.3, 2), count = (o: THREE.Object3D) => { let n = 0; o.traverse((m) => { const mesh = m as THREE.Mesh; if (mesh.isMesh) n += mesh.geometry.index!.count / 3; }); return n; };
-  expect(count(near)).toBe(200 * 5);
-  expect(count(far) % 5).toBe(0);
-  expect(count(far) / count(near)).toBeGreaterThan(0.18);
-  expect(count(far) / count(near)).toBeLessThan(0.42);
-  const a = new THREE.Box3().setFromObject(near), b = new THREE.Box3().setFromObject(far);
-  expect(b.max.y).toBeLessThanOrEqual(a.max.y + 1e-6);
-  expect(count(thin(near, 0.3, 2))).toBe(count(far));
-});
-
 test("light levels read packed files", () => {
   const tube = new THREE.CylinderGeometry(0.4, 0.4, 4, 12, 6), twig = new THREE.CylinderGeometry(0.01, 0.01, 1, 5, 2).translate(2, 1, 0), count = tube.attributes.position.count + twig.attributes.position.count, rows = new Int16Array(count * 8), index: number[] = [];
   let row = 0;
@@ -216,9 +205,49 @@ test("light levels read packed files", () => {
   const packed = new THREE.InterleavedBuffer(rows, 8), geometry = new THREE.BufferGeometry().setIndex(index), wood = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: "Greyhaven_Trees_Bark" }));
   geometry.setAttribute("position", new THREE.InterleavedBufferAttribute(packed, 3, 0, true) as unknown as THREE.BufferAttribute); geometry.setAttribute("normal", new THREE.InterleavedBufferAttribute(packed, 3, 4, true) as unknown as THREE.BufferAttribute);
   wood.scale.setScalar(4);
-  const tree = new THREE.Group().add(wood), far = boughs(tree, 0.6), box = new THREE.Box3().setFromObject(far), few = new THREE.Box3().setFromObject(thin(tree, 0.5));
+  const tree = new THREE.Group().add(wood), far = boughs(tree, 0.6), box = new THREE.Box3().setFromObject(far);
   // The trunk is whole, the twig is gone, and nothing has become a stray number.
   expect(box.max.y).toBeCloseTo(2, 2); expect(box.min.y).toBeCloseTo(-2, 2); expect(box.max.x).toBeCloseTo(0.4, 2);
-  expect(Number.isFinite(few.max.x)).toBe(true);
   far.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) expect(Array.from(mesh.geometry.attributes.position.array).every(Number.isFinite)).toBe(true); });
+});
+
+// ---- Leaves of true size ----
+/** Length of the leaves on every card of a crown, in metres: the card's height times the share that one leaf has of its picture. */
+function leafLengths(object: THREE.Object3D) {
+  const out: { species: string; cell: number; metres: number }[] = [], a = new THREE.Vector3(), b = new THREE.Vector3();
+  object.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || (mesh.material as THREE.Material).name !== SPRAY_MATERIAL) return;
+    const { position, uv } = mesh.geometry.attributes;
+    for (let v = 0; v < position.count; v += 4) {
+      const cell = cellAt((uv.getX(v) + uv.getX(v + 2)) / 2, (uv.getY(v) + uv.getY(v + 2)) / 2), wide = a.fromBufferAttribute(position, v).distanceTo(b.fromBufferAttribute(position, v + 1));
+      for (const [species, own] of Object.entries(SPRAYS)) if (own.twigs.includes(cell) || own.bough === cell) out.push({ species, cell, metres: wide * (own.bough === cell ? own.boughShare : own.share) });
+    }
+  });
+  return out;
+}
+for (const [name, plan] of Object.entries(BUSHES)) for (const level of [0, 1] as const) test(`leaves of ${name}, level ${level}, are as large as in life`, () => {
+  const own = SPRAYS[plan.species], made = bush(name, { seed: 1, level }), lengths = leafLengths(made).filter((l) => l.species === plan.species), box = new THREE.Box3().setFromObject(made);
+  expect(lengths.length).toBeGreaterThan(level ? 40 : 200);
+  for (const { metres } of lengths) { expect(metres).toBeGreaterThanOrEqual(own.range[0]); expect(metres).toBeLessThanOrEqual(own.range[1]); }
+  // It stands on the ground and is about as tall as its plan says.
+  expect(box.min.y).toBeGreaterThan(-0.2); expect(box.max.y / plan.height).toBeGreaterThan(0.75); expect(box.max.y / plan.height).toBeLessThan(1.45);
+});
+test("a crown grows on its wood, with leaves of true size at every level", () => {
+  const wood = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 6, 8, 12).translate(0, 3, 0), new THREE.MeshStandardMaterial({ name: "Greyhaven_Trees_Bark" })), cards = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ name: "Greyhaven_Trees_Leaves" })), position: number[] = [], uv: number[] = [], index: number[] = [];
+  for (let k = 0; k < 24; k++) { const a = k * 2.4, x = Math.cos(a) * 0.9, z = Math.sin(a) * 0.9, y = 3.5 + k * 0.1; position.push(x - 0.6, y - 0.6, z, x + 0.6, y - 0.6, z, x + 0.6, y + 0.6, z, x - 0.6, y + 0.6, z); uv.push(0, 1, 0.25, 1, 0.25, 0.5, 0, 0.5); index.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); }
+  cards.geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3)); cards.geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); cards.geometry.setIndex(index);
+  const shipped = new THREE.Group().add(wood, cards), counts = ([0, 1, 2] as const).map((level) => {
+    const made = leafyTree(shipped, "beech", level), lengths = leafLengths(made).filter((l) => l.species === "beech");
+    expect(lengths.length).toBeGreaterThan(10);
+    for (const { metres } of lengths) { expect(metres).toBeGreaterThanOrEqual(0.05); expect(metres).toBeLessThanOrEqual(0.1); }
+    let names = ""; made.traverse((o) => { if ((o as THREE.Mesh).isMesh) names += ((o as THREE.Mesh).material as THREE.Material).name; }); expect(names).toContain("Bark"); expect(names).not.toContain("Trees_Leaves");
+    return lengths.length;
+  });
+  expect(counts[0]).toBeGreaterThan(counts[1]); expect(counts[1]).toBeGreaterThan(counts[2]);
+});
+test("winter takes the leaves of a hazel and leaves its stems, and holly keeps its own", () => {
+  const cards = (name: string, season: "summer" | "winter") => leafLengths(dress(bush(name, { seed: 1 }), { style: "natural", season, finishes: new Finishes(), key: `bush.${name}-1` })).length;
+  expect(cards("hazel", "winter")).toBeLessThan(cards("hazel", "summer") * 0.06);
+  expect(cards("holly", "winter")).toBe(cards("holly", "summer"));
 });
